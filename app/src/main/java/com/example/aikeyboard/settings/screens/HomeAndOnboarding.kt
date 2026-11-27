@@ -29,6 +29,7 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Keyboard
+import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Tune
@@ -120,6 +121,7 @@ fun HomeScreen(vm: SettingsViewModel, nav: NavController) {
             HomeTile("Providers", "Keys and models", Icons.Outlined.Key, "providers"),
             HomeTile("Shortcuts", "AI buttons and prompts", Icons.Outlined.Bolt, "actions"),
             HomeTile("Keyboard", "Look, sound, toolbar", Icons.Outlined.Keyboard, "keyboard"),
+            HomeTile("Voice", "Dictation, dictionary, snippets", Icons.Outlined.Mic, "voice"),
             HomeTile("Triggers", "Type /fix then space", Icons.Outlined.Code, "triggers"),
             HomeTile("Defaults", "Fallback, tone, language", Icons.Outlined.Tune, "defaults"),
             HomeTile("Privacy", "What is sent, blocked apps", Icons.Outlined.Shield, "privacy"),
@@ -213,6 +215,7 @@ fun OnboardingScreen(vm: SettingsViewModel, nav: NavController) {
             Text(ctx.getString(R.string.keyboard_warning), style = MaterialTheme.typography.bodyMedium)
             Hint("• Text goes directly from your phone to the AI provider you choose, over HTTPS. There is no Typosaurus server.\n" +
                 "• Each provider has its own retention and training policy (see Privacy).\n" +
+                "• If you use AI voice typing, a short audio clip of your speech goes to the transcription provider you choose and is not stored by this app.\n" +
                 "• AI is disabled in password, PIN and incognito fields and in apps you block.\n" +
                 "• Nothing is saved or logged by this app.")
             Row(verticalAlignment = Alignment.CenterVertically) {

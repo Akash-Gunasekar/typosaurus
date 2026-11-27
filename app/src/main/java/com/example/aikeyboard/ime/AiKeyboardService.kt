@@ -26,6 +26,7 @@ import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import com.example.aikeyboard.core.dictation.DictationActions
 import com.example.aikeyboard.core.runner.ActionRunner
 import com.example.aikeyboard.core.runner.MetricEvent
 import com.example.aikeyboard.data.DeviceState
@@ -77,7 +78,7 @@ class AiKeyboardService : InputMethodService(), LifecycleOwner, ViewModelStoreOw
     private var suggester: WordSuggester? = null
     private var suggestionsAllowed = false
     private lateinit var clips: ClipboardHistory
-    private lateinit var voice: VoiceInput
+    private lateinit var dictation: DictationController
     private lateinit var online: StateFlow<Boolean>
     private lateinit var fieldPolicy: StateFlow<FieldPolicy>
     /** Service creation time; cleared once the first keyboard frame has been measured. */
@@ -93,7 +94,13 @@ class AiKeyboardService : InputMethodService(), LifecycleOwner, ViewModelStoreOw
         text = TextController { currentInputConnection }
         runner = appGraph.newRunner(scope, text)
         clips = ClipboardHistory(this) { appGraph.settings.settings.value.clipboardHistory }.also { it.start() }
-        voice = VoiceInput(this, ::commitDictation)
+        dictation = DictationController(
+            context = this, scope = scope, text = text, graph = appGraph,
+            packageName = { editor.value?.packageName },
+            aiAllowed = { fieldPolicy.value.aiAllowed },
+            // Text was selected, so what was said is an instruction for it: run it like any shortcut (preview, accept, undo).
+            onVoiceEdit = { spoken -> runner.run(DictationActions.voiceEdit, spoken) },
+        )
         // The bundled word list (30k words) loads off the main thread; suggestions start once it is ready.
         scope.launch {
             suggester = withContext(Dispatchers.IO) {
@@ -141,8 +148,15 @@ class AiKeyboardService : InputMethodService(), LifecycleOwner, ViewModelStoreOw
             onRemoveClip = clips::remove,
             onClearClips = clips::clear,
             onStartVoice = ::startVoice,
-            onStopVoice = voice::stop,
-            onCancelVoice = voice::cancel,
+            onStopVoice = dictation::stop,
+            onCancelVoice = dictation::cancel,
+            onVoiceRetry = dictation::retry,
+            onVoiceTemplate = dictation::setTemplate,
+            onVoiceUndo = dictation::undo,
+            onVoiceAsSpoken = dictation::asSpoken,
+            onVoiceReshape = dictation::reshape,
+            onVoiceDismiss = dictation::dismiss,
+            onVoiceSettings = { openSettings("voice") },
             onSuggestion = ::pickSuggestion,
         )
         return ComposeView(this).apply {
@@ -161,7 +175,7 @@ class AiKeyboardService : InputMethodService(), LifecycleOwner, ViewModelStoreOw
                 val isOnline by online.collectAsState()
                 val shift by autoShift.collectAsState()
                 val clipItems by clips.items.collectAsState()
-                val voiceState by voice.state.collectAsState()
+                val voiceState by dictation.state.collectAsState()
                 val words by suggestions.collectAsState()
                 val wordsAvailable by suggestionsAvailable.collectAsState()
                 KeyboardTheme(cfg) {
@@ -191,7 +205,7 @@ class AiKeyboardService : InputMethodService(), LifecycleOwner, ViewModelStoreOw
 
     override fun onFinishInputView(finishingInput: Boolean) {
         runner.cancel() // never keep streaming into a closed or different field
-        voice.cancel()  // nor keep the microphone open
+        dictation.cancel()  // nor keep the microphone open, or type a late result into another field
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
         super.onFinishInputView(finishingInput)
@@ -209,7 +223,7 @@ class AiKeyboardService : InputMethodService(), LifecycleOwner, ViewModelStoreOw
     override fun onDestroy() {
         scope.cancel()
         clips.stop()
-        voice.destroy()
+        dictation.destroy()
         viewModelStore.clear()
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
         super.onDestroy()
@@ -262,7 +276,7 @@ class AiKeyboardService : InputMethodService(), LifecycleOwner, ViewModelStoreOw
 
     /** A keyboard can't show the permission dialog itself, so the first tap sends the user to Settings. */
     private fun startVoice() {
-        if (voice.hasPermission()) voice.start() else openSettings("keyboard", requestMic = true)
+        if (dictation.hasPermission()) dictation.toggle() else openSettings("keyboard", requestMic = true)
     }
 
     /** Text fields only; never in password fields or where the app asked for no suggestions. */
@@ -296,11 +310,5 @@ class AiKeyboardService : InputMethodService(), LifecycleOwner, ViewModelStoreOw
         if (typed.isNotEmpty()) text.deleteBefore(typed.length)
         text.commit("$word ")
         refreshSuggestions()
-    }
-
-    private fun commitDictation(spoken: String) {
-        val before = text.beforeCursor(1)
-        val sep = if (before.isNullOrEmpty() || before.last().isWhitespace()) "" else " "
-        text.commit(sep + spoken)
     }
 }

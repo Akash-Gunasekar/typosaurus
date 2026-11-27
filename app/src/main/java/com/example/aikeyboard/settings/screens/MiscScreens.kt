@@ -95,13 +95,14 @@ fun KeyboardPrefsScreen(vm: SettingsViewModel, nav: NavController) {
         Hint("The first three shortcuts in Settings › Shortcuts appear as coloured buttons; ⋯ opens all of them.")
         SwitchRow("😊 Emoji", null, cfg.toolbarEmoji) { v -> vm.update { it.copy(toolbarEmoji = v) } }
         SwitchRow("📋 Clipboard", "Paste from text you copied recently", cfg.toolbarClipboard) { v -> vm.update { it.copy(toolbarClipboard = v) } }
-        SwitchRow("🎤 Voice typing", "Uses your phone's speech recognition service. Off in password and incognito fields.", cfg.toolbarVoice) { v ->
+        SwitchRow("🎤 Voice typing", "AI dictation or your phone's speech recogniser, set up under Voice. Off in password and incognito fields.", cfg.toolbarVoice) { v ->
             vm.update { it.copy(toolbarVoice = v) }
             if (v && !micGranted()) micLauncher.launch(Manifest.permission.RECORD_AUDIO)
         }
         if (cfg.toolbarVoice && !micOk) {
             OutlinedButton(onClick = { micLauncher.launch(Manifest.permission.RECORD_AUDIO) }) { Text("Allow microphone") }
         }
+        NavRow("Voice settings", "Engine, styles, templates, dictionary, snippets") { nav.navigate("voice") }
         HorizontalDivider()
         DropdownField("Keyboard theme (System follows your phone)", cfg.keyboardTheme.name, AppSettings.Theme.entries.map { it.name to it }) { t -> vm.update { it.copy(keyboardTheme = t) } }
         DropdownField("App theme", cfg.theme.name, AppSettings.Theme.entries.map { it.name to it }) { t -> vm.update { it.copy(theme = t) } }
@@ -139,7 +140,7 @@ fun PrivacyScreen(vm: SettingsViewModel, nav: NavController) {
     var confirmReset by remember { mutableStateOf(false) }
     ScreenScaffold("Privacy", nav, vm) {
         SectionTitle("What is sent, and where")
-        Text("Only when you tap an AI action or finish an inline trigger, the selected text (or the text in the field, up to 4,000 characters) goes over HTTPS straight to the provider you chose. Nothing is sent while you type, and this app has no server of its own. Nothing is saved or logged; the only data kept on the phone is your settings and your encrypted API keys.", style = MaterialTheme.typography.bodyMedium)
+        Text("Only when you tap an AI action or finish an inline trigger, the selected text (or the text in the field, up to 4,000 characters) goes over HTTPS straight to the provider you chose. Nothing is sent while you type, and this app has no server of its own. With AI voice typing, a short clip of your speech is sent the same way to the transcription provider you chose (OpenAI, Groq or your own endpoint) when you speak, and is dropped from memory as soon as it is transcribed. Nothing is saved or logged; the only data kept on the phone is your settings and your encrypted API keys.", style = MaterialTheme.typography.bodyMedium)
         SwitchRow("Consent given", "Turn off to disable all AI features.", cfg.consentGiven) { v -> vm.update { it.copy(consentGiven = v) } }
         SwitchRow("AI reply to clipboard items", "Shows a reply button next to copied text; that text is sent only when you tap it.", cfg.clipboardAccess) { v -> vm.update { it.copy(clipboardAccess = v) } }
         SwitchRow("Clipboard history", "Remember text copied while this keyboard is active, in memory only (cleared when the keyboard restarts). Text marked sensitive, like passwords, is never kept.", cfg.clipboardHistory) { v -> vm.update { it.copy(clipboardHistory = v) } }

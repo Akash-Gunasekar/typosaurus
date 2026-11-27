@@ -1,5 +1,6 @@
 package com.example.aikeyboard.core.action
 
+import com.example.aikeyboard.core.dictation.DictationSettings
 import com.example.aikeyboard.core.provider.ModelQuirks
 import kotlinx.serialization.Serializable
 
@@ -45,6 +46,8 @@ data class AppSettings(
     val toolbarEmoji: Boolean = true,
     val toolbarClipboard: Boolean = true,
     val toolbarVoice: Boolean = true,
+    /** AI dictation: transcription, polish, dictionary, snippets (Settings › Voice). */
+    val dictation: DictationSettings = DictationSettings(),
     /** Keep text copied while this keyboard is active in an in-memory list (never saved, never sent). */
     val clipboardHistory: Boolean = true,
     val onboardingDone: Boolean = false,

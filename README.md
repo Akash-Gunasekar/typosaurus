@@ -51,7 +51,8 @@ https://github.com/user-attachments/assets/b457e95f-9d35-4b12-b5b9-c597341e4275
 | 🧩 **Your own shortcuts** | Custom prompts with their own emoji, keyword, provider, model and temperature; import/export as JSON |
 | 👀 **Preview first** | Results stream into a preview: Accept, Retry, Copy or Cancel, then a 5-second Undo |
 | 🔤 **Word suggestions** | English completions above the keys as you type, with a pop-up letter on every key press; ‹ brings back the AI buttons. Nothing you type is learned or saved |
-| 😊 **Emoji, 📋 clipboard, 🎤 voice** | Emoji panel, in-memory clipboard history (API keys and passwords are masked, never kept), voice typing |
+| 🎙️ **AI dictation** | Tap or hold 🎤 and speak: Whisper transcription (OpenAI, Groq or your own endpoint), then your AI provider removes “um”s, keeps your self-corrections' final wording and writes it in the right style for the app (casual in chats, formal in email). Personal dictionary, voice snippets, templates (notes, meeting notes, to-do, email…) you can re-apply to the same words, and voice edits of selected text. Works without a key through the phone's recogniser. See [the research](docs/research-ai-dictation.md) |
+| 😊 **Emoji, 📋 clipboard** | Emoji panel, in-memory clipboard history (API keys and passwords are masked, never kept) |
 | 🔒 **Private by design** | Text leaves the phone only when you tap an action, straight to *your* provider over HTTPS. Never from password, PIN or incognito fields, or apps you block. No Typosaurus server, no logs |
 | 🪶 **Small and fast** | 3.3 MB release APK, opens in ~0.4 s; Inter typeface bundled as a 100 KB variable font |
 
