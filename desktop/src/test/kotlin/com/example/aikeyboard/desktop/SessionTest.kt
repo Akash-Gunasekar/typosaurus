@@ -245,4 +245,68 @@ class SessionTest {
         waitFor("typed") { out.pasted.firstOrNull() }
         assertTrue("Polished, professional" in llm.requests.single().system)
     }
+
+    // ---- sounds and the post-insert hook ---------------------------------------------------------------------------------
+
+    private fun soundSession(mic: FakeMic, out: FakeOutput, stt: FakeStt, cues: MutableList<Cue>, inserted: MutableList<String>, gateMs: Int = 0, llm: FakeLlm = FakeLlm { "Hello there." }): DictationSession {
+        val pipeline = DictationPipeline({ _, _ -> stt }, ResilientStreamer({ llm }, sleep = {}), { config.app })
+        return DictationSession(
+            scope, pipeline, { config }, mic, out, frontApp = { null },
+            resultVisibleMs = 30, errorVisibleMs = 600,
+            cue = { synchronized(cues) { cues += it } }, cueGateMs = { gateMs }, onInserted = { synchronized(inserted) { inserted += it } },
+        )
+    }
+
+    @Test fun soundsPlayAtStartWhenListeningEndsAndWhenTheTextIsTyped() {
+        val mic = FakeMic(); val out = FakeOutput(); val cues = mutableListOf<Cue>(); val inserted = mutableListOf<String>()
+        val s = soundSession(mic, out, FakeStt(listOf({ "hello there" })), cues, inserted)
+        s.start(DefaultModes.dictate)
+        mic.say(tone(1000) + quiet(1000))
+        s.stop()
+        waitFor("typed") { out.pasted.firstOrNull() }
+        waitFor("cues") { synchronized(cues) { if (cues.size >= 3) cues.toList() else null } }
+        assertEquals(listOf(Cue.Start, Cue.Stop, Cue.Inserted), synchronized(cues) { cues.toList() })
+        // the typed text is handed on so corrections can be watched for
+        assertEquals(listOf("Hello there."), synchronized(inserted) { inserted.toList() })
+    }
+
+    @Test fun cancelPlaysTheStopSoundAndTypesNothing() {
+        val mic = FakeMic(); val out = FakeOutput(); val cues = mutableListOf<Cue>(); val inserted = mutableListOf<String>()
+        val s = soundSession(mic, out, FakeStt(listOf({ "x" })), cues, inserted)
+        s.start(DefaultModes.dictate)
+        mic.say(tone(500))
+        s.cancel()
+        assertEquals(listOf(Cue.Start, Cue.Stop), synchronized(cues) { cues.toList() })
+        assertTrue(inserted.isEmpty())
+    }
+
+    @Test fun anErrorPlaysTheErrorSound() {
+        val cues = mutableListOf<Cue>()
+        val s = soundSession(FakeMic(opens = false), FakeOutput(), FakeStt(emptyList()), cues, mutableListOf())
+        s.start(DefaultModes.dictate)
+        waitFor("error") { s.ui.value.takeIf { it.phase == Phase.Error } }
+        assertEquals(listOf(Cue.Error), synchronized(cues) { cues.toList() })
+    }
+
+    @Test fun theStartBlipIsNotMistakenForSpeech() {
+        // 140 ms of loud sound (the blip leaking into the microphone), then silence
+        val blipThenSilence = tone(140) + quiet(1500)
+        val withGate = FakeStt(listOf({ "Thank you" }))
+        val s1 = soundSession(FakeMic().also { m -> /* say after start */ }, FakeOutput(), withGate, mutableListOf(), mutableListOf(), gateMs = 200)
+        val mic1 = FakeMic(); val s = soundSession(mic1, FakeOutput(), withGate, mutableListOf(), mutableListOf(), gateMs = 200)
+        s.start(DefaultModes.dictate)
+        mic1.say(blipThenSilence)
+        s.stop()
+        waitFor("error") { s.ui.value.takeIf { it.phase == Phase.Error } }
+        assertEquals(0, withGate.prompts.size, "the blip must not be sent for transcription")
+        s1.cancel()
+
+        // without the gate the same audio would have been transcribed
+        val noGate = FakeStt(listOf({ "Hello" }))
+        val mic2 = FakeMic(); val s2 = soundSession(mic2, FakeOutput(), noGate, mutableListOf(), mutableListOf(), gateMs = 0)
+        s2.start(DefaultModes.dictate)
+        mic2.say(blipThenSilence)
+        s2.stop()
+        waitFor("transcribed") { if (noGate.prompts.isNotEmpty()) true else null }
+    }
 }

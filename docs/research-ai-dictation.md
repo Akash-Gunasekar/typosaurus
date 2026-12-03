@@ -153,6 +153,8 @@ app (`desktop/`) brings the same ideas on top of the shared `core/`:
 | Context-aware style | The frontmost app's bundle id picks casual (Messages), formal (Mail), natural (elsewhere) |
 | Edit selected text by voice (Command Mode) | ⌃⌥⌘: copies the selection, applies the spoken instruction, pastes the result |
 | Templates (Granola) | Format chips: Notes, Meeting notes, To-do, Email, Message, Summary |
+| Dictionary that learns | When you fix a word after it was typed (say "cloud" to "Claude") the app notices and adds `cloud => Claude` to the dictionary, with a pop-up and Undo. The desktop reads the focused text box through macOS accessibility; a keyboard could read its input connection the same way |
+| Audio and motion feedback | Short synthesized blips for start / stop / typed / learned / error; words pop in one by one, bubbles rise when text is typed |
 
 Live text without a streaming API: `Segmenter` cuts speech at pauses and each piece is transcribed immediately, with
 the previous text passed as context. Short pieces that are one of Whisper's stock hallucinations

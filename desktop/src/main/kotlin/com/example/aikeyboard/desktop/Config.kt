@@ -25,6 +25,10 @@ data class DesktopConfig(
     val modes: List<HotkeyMode> = DefaultModes.all,
     /** Distance from the bottom of the screen to the overlay, in dp. */
     val overlayBottomMargin: Int = 72,
+    /** Short sounds when listening starts and stops, when text is typed, and when a word is learned. */
+    val sounds: Boolean = true,
+    /** Watch the text box after typing; a word you fix is added to the dictionary. */
+    val learnCorrections: Boolean = true,
 )
 
 object Platform {

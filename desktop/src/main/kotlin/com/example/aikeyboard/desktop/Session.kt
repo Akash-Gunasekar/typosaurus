@@ -2,6 +2,7 @@ package com.example.aikeyboard.desktop
 
 import com.example.aikeyboard.core.dictation.AppCategories
 import com.example.aikeyboard.core.dictation.AppCategory
+import com.example.aikeyboard.core.dictation.Correction
 import com.example.aikeyboard.core.dictation.DictationPipeline
 import com.example.aikeyboard.core.dictation.DictationStyle
 import com.example.aikeyboard.core.dictation.Hallucinations
@@ -27,7 +28,15 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-enum class Phase { Idle, Listening, Transcribing, Polishing, Done, Error }
+enum class Phase {
+    Idle, Listening, Transcribing, Polishing, Done, Error,
+
+    /** A correction was noticed and is being added to the dictionary. */
+    Learning,
+
+    /** "Added to dictionary: heard → written", with Undo. */
+    Learned,
+}
 
 /** Everything the overlay shows. */
 data class OverlayUi(
@@ -50,6 +59,8 @@ data class OverlayUi(
     val style: DictationStyle? = null,
     val template: VoiceTemplate = VoiceTemplates.clean,
     val category: AppCategory = AppCategory.Other,
+    /** The correction just learned (while [phase] is [Phase.Learned]). */
+    val learned: Correction? = null,
 ) {
     val isActive: Boolean get() = phase == Phase.Listening || phase == Phase.Transcribing || phase == Phase.Polishing
 }
@@ -68,14 +79,22 @@ class DictationSession(
     private val frontApp: suspend () -> String? = { FrontApp.bundleId() },
     /** True while a modifier key is still held; typing waits for this to clear so ⌘V isn't turned into ⌃⌥⌘V. */
     private val modifiersDown: () -> Boolean = { false },
-    private val resultVisibleMs: Long = 1_800,
+    private val resultVisibleMs: Long = 2_600,
     private val errorVisibleMs: Long = 4_000,
     private val maxRecordingMs: Long = 10 * 60_000,
+    /** Plays the sound for a moment (a no-op when sounds are off). */
+    private val cue: (Cue) -> Unit = {},
+    /** How long the "listening" blip lasts; the microphone is muted for that long so the cue is not transcribed. */
+    private val cueGateMs: () -> Int = { 0 },
+    /** Called with the typed text once it is in the app (the desktop app starts watching for corrections). */
+    private val onInserted: (String) -> Unit = {},
+    private val learnedVisibleMs: Long = 5_000,
 ) {
     private val _ui = MutableStateFlow(OverlayUi())
     val ui: StateFlow<OverlayUi> = _ui
 
     private var job: Job? = null
+    private var learnJob: Job? = null
     private var finish: CompletableDeferred<Boolean>? = null
     @Volatile private var mode: HotkeyMode? = null
 
@@ -85,6 +104,7 @@ class DictationSession(
         job?.cancel()
         mic.stop()
         mode = initial
+        learnJob?.cancel()
         val done = CompletableDeferred<Boolean>()
         finish = done
         _ui.value = OverlayUi(phase = Phase.Listening, mode = initial, template = VoiceTemplates.find(initial.template))
@@ -105,6 +125,7 @@ class DictationSession(
 
     /** Drop everything; nothing is typed. */
     fun cancel() {
+        if (isActive) cue(Cue.Stop)
         finish?.complete(false)
         job?.cancel()
         job = null
@@ -127,13 +148,17 @@ class DictationSession(
             return@coroutineScope
         }
         val category = async { AppCategories.ofBundle(frontApp()) }
+        val gateFrames = cueGateMs() / 20
+        cue(Cue.Start)
 
         val processor = launch(Dispatchers.Default) {
             val segmenter = Segmenter()
             var samples = 0L
             var peak = 0f
             var count = 0
+            var skipped = 0
             for (frame in frames) {
+                if (skipped < gateFrames) { skipped++; continue } // the start blip is playing: don't record it
                 peak = maxOf(peak, Pcm.level(Pcm.rms(frame)))
                 if (++count % 2 == 0) { // one bar every 40 ms
                     val level = peak
@@ -177,6 +202,7 @@ class DictationSession(
             mic.stop()
             frames.close()
         }
+        if (insert) cue(Cue.Stop)
         if (!insert) {
             processor.cancel(); worker.cancel()
             return@coroutineScope
@@ -233,6 +259,8 @@ class DictationSession(
         output.paste(text)
         val where = category.await()
         _ui.update { it.copy(phase = Phase.Done, result = text, message = note, category = where) }
+        cue(Cue.Inserted)
+        onInserted(text)
         delay(resultVisibleMs)
         if (_ui.value.phase == Phase.Done) _ui.value = OverlayUi()
     }
@@ -242,7 +270,30 @@ class DictationSession(
         while (modifiersDown() && waited < 1_500) { delay(25); waited += 25 }
     }
 
+    /** A correction was noticed: show "learning…" (ignored while a dictation is in progress). */
+    fun showLearning() {
+        if (isActive) return
+        _ui.value = OverlayUi(phase = Phase.Learning)
+    }
+
+    /** The correction was added to the dictionary: show it for a few seconds, with Undo. */
+    fun showLearned(correction: Correction) {
+        if (isActive) return
+        _ui.value = OverlayUi(phase = Phase.Learned, learned = correction)
+        learnJob?.cancel()
+        learnJob = scope.launch {
+            delay(learnedVisibleMs)
+            if (_ui.value.phase == Phase.Learned) _ui.value = OverlayUi()
+        }
+    }
+
+    fun dismissLearned() {
+        learnJob?.cancel()
+        if (_ui.value.phase == Phase.Learned || _ui.value.phase == Phase.Learning) _ui.value = OverlayUi()
+    }
+
     private suspend fun fail(message: String, openSettings: Boolean) {
+        cue(Cue.Error)
         _ui.update { it.copy(phase = Phase.Error, message = message, openSettings = openSettings, working = false) }
         delay(errorVisibleMs)
         if (_ui.value.phase == Phase.Error) _ui.value = OverlayUi()

@@ -11,6 +11,45 @@ A small pill appears at the bottom of the screen while you talk. Its waveform sc
 **Format** (Dictation / Notes / Meeting notes / To-do / Email / Message / Summary) for this dictation only, and
 **Cancel** or **Insert**.
 
+## Sounds and animations
+
+* **Sounds** (Settings › General, on by default): a short rising blip when listening starts, the same two notes
+  falling when it ends, a soft "bubble pop" when the text is typed, a little sparkle when a word is learned and two
+  low notes for an error. They are made up in code (no audio files), start and end in silence so they never click,
+  and the microphone is muted for the length of the start blip so it is never mistaken for speech.
+* **Animations**: the pill pops in from the bottom edge and shrinks away; it changes width and content smoothly
+  between listening, transcribing, polishing, typed and error; the hover card slides open; every new word **pops in**
+  (rising and growing a little, one after another) while you speak; when the text is typed it appears word by word
+  and **bubbles rise** from the pill.
+
+![Typing animation](../docs/screenshots/desktop-animation-typed.gif)
+
+## Learning from your corrections
+
+If the recogniser writes "cloud" when you said "Claude", fix the word in the text box. A moment after you stop
+editing, the pill says **Learning your correction**, then **Added to dictionary: cloud → Claude** with an **Undo**
+button, and from then on "cloud" becomes "Claude" (and "Claude" is also passed to the speech model as a spelling
+hint). Words you add yourself in Settings › Dictionary work the same way.
+
+![Learning animation](../docs/screenshots/desktop-animation-learned.gif)
+
+How it works, and what it will and won't do:
+
+* After text is typed, the app watches the focused text box for up to a minute (macOS accessibility, the same
+  permission that typing needs). It compares what it typed with what the box holds around it, in memory.
+* It learns **replacements** of one to three words by one to three words that look like a better spelling of the
+  old one ("cloud" → "Claude", "type a saurus" → "Typosaurus", "jon" → "John"). Case-only fixes ("claude" →
+  "Claude") are kept as a spelling. It ignores rewording ("good" → "excellent"), deleted or added words and
+  punctuation, and it waits until you pause for about a second so half-typed words are never learned.
+* It never reads password boxes, stops as soon as you move to another field or app, and keeps nothing except the
+  learned pair. Turn it off in Settings › General › Learn from my corrections.
+* It only works in apps that share their text with the accessibility interface (most native Mac apps and many
+  browsers' text fields). Some web and Electron apps don't; there nothing is learned and nothing is shown.
+* The rule applies to every future dictation, so "cloud → Claude" would also change a genuine "cloud". Use **Undo**
+  in the pop-up, or remove the entry in Settings › Dictionary, if that is not what you want.
+
+![Dictionary](../docs/screenshots/desktop-settings-dictionary.png)
+
 ## Colours
 
 Settings › General › **Appearance** has nine palettes (Neon Teal, Deep Emerald, Midnight Indigo, Ocean Cyan,
@@ -89,6 +128,8 @@ hotkey (JNativeHook) → ChordTracker (pure state machine) → DictationSession
 * `Overlay.kt`: the pill and hover card (Compose Desktop). `SettingsWindow.kt`: settings.
 * `System.kt`: microphone, paste / copy-selection, frontmost app, macOS permission links.
 * `Config.kt`: settings JSON and the key stores.
+* `Sounds.kt`: the synthesized cues. `Learning.kt`: the correction watcher and the dictionary pop-up.
+  The comparison itself (`Corrections`, `InsertedRegion`) is in `core/` and is unit-tested.
 * Shared logic lives in `core/` (`Segmenter`, `DictationPipeline`, `SpokenText`, …) and is covered by its tests.
 
 For demos on a machine without a microphone set `TYPOSAURUS_DEMO_MIC=1` (a synthetic voice).

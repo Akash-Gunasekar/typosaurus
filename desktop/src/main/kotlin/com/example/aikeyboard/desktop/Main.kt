@@ -86,11 +86,24 @@ fun main() {
     val pipeline = DictationPipeline({ id, model -> registry.transcriber(id, model) }, ResilientStreamer(registry), { store.config.value.app })
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val tracker = ChordTracker({ store.config.value.modes })
-    val session = DictationSession(scope, pipeline, { store.config.value }, if (System.getenv("TYPOSAURUS_DEMO_MIC") == "1") DemoMic() else JavaSoundMic(), ClipboardOutput(), modifiersDown = { tracker.modifiersDown })
+    val cues: CuePlayer = JavaSoundCues()
+    fun cue(c: Cue) { if (store.config.value.sounds) cues.play(c) }
+    lateinit var watcher: CorrectionWatcher
+    val session = DictationSession(
+        scope, pipeline, { store.config.value },
+        if (System.getenv("TYPOSAURUS_DEMO_MIC") == "1") DemoMic() else JavaSoundMic(), ClipboardOutput(),
+        modifiersDown = { tracker.modifiersDown },
+        cue = ::cue,
+        cueGateMs = { if (store.config.value.sounds) Tones.durationMs(Cue.Start) else 0 },
+        // Once the text is in the app, watch the text box for a while: a word the user fixes is learned.
+        onInserted = { typed -> if (store.config.value.learnCorrections) watcher.watch(typed) },
+    )
+    val learning = LearningCoordinator(store, session, ::cue)
+    watcher = CorrectionWatcher(scope, if (Platform.isMac) MacFieldReader() else NoFieldReader) { learning.learned(it) }
     val hotkeyStatus = MutableStateFlow<String?>(null)
     val hotkeys = GlobalHotkeys(tracker) { event ->
         when (event) {
-            is HotkeyEvent.Start -> session.start(event.mode)
+            is HotkeyEvent.Start -> { watcher.stop(); session.start(event.mode) }
             is HotkeyEvent.Upgrade -> session.upgrade(event.mode)
             HotkeyEvent.Lock -> session.lock()
             HotkeyEvent.Stop -> session.stop()
@@ -134,6 +147,7 @@ fun main() {
                 onStyle = session::setStyle,
                 onTemplate = session::setTemplate,
                 onOpenSettings = { settingsOpen = true },
+                onUndoLearned = { session.ui.value.learned?.let(learning::undo) },
             ),
             theme,
         )

@@ -41,6 +41,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.DpSize
@@ -51,6 +52,7 @@ import com.example.aikeyboard.core.action.AppSettings
 import com.example.aikeyboard.core.action.LanguageNames
 import com.example.aikeyboard.core.dictation.DictationSettings
 import com.example.aikeyboard.core.dictation.DictationStyle
+import com.example.aikeyboard.core.dictation.PersonalDictionary
 import com.example.aikeyboard.core.dictation.Snippet
 import com.example.aikeyboard.core.dictation.VoiceTemplates
 import com.example.aikeyboard.core.provider.ProviderCatalog
@@ -166,6 +168,27 @@ private fun GeneralTab(store: ConfigStore, keys: KeyStore, hotkeyStatus: String?
         }
     }
     PaletteGrid(app.palette, { id -> store.updateApp { it.copy(palette = id) } })
+
+    HorizontalDivider()
+    Title("Sounds and learning")
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Sounds")
+            Hint("A soft blip when listening starts and stops, a pop when the text is typed, and a sparkle when a word is learned.")
+        }
+        Switch(cfg.sounds, { v -> store.update { it.copy(sounds = v) } })
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Learn from my corrections")
+            Hint(
+                "After text is typed, Typosaurus looks at the text box for up to a minute. If you fix a word (say “cloud” to " +
+                    "“Claude”) it is added to your dictionary and a pop-up tells you, with Undo. It needs the Accessibility " +
+                    "permission, skips password boxes, works only in apps that share their text, and keeps nothing but the learned word.",
+            )
+        }
+        Switch(cfg.learnCorrections, { v -> store.update { it.copy(learnCorrections = v) } })
+    }
 
     HorizontalDivider()
     Title("Privacy")
@@ -292,10 +315,31 @@ private fun DictionaryTab(store: ConfigStore) {
     fun dictation(change: (DictationSettings) -> DictationSettings) = store.updateApp { it.copy(dictation = change(it.dictation)) }
 
     Title("Personal dictionary")
-    Hint("Names and terms to spell correctly, one per line. To fix a recurring mis-hearing write: type a saurus => Typosaurus")
-    var dictionary by remember(d.dictionary) { mutableStateOf(d.dictionary.joinToString("\n")) }
-    OutlinedTextField(dictionary, { dictionary = it }, Modifier.fillMaxWidth(), minLines = 5, label = { Text("Words and fixes") })
-    Button(onClick = { dictation { it.copy(dictionary = dictionary.lines().map(String::trim).filter(String::isNotEmpty)) } }) { Text("Save dictionary") }
+    Hint("Names and terms to spell correctly. Add a “heard as” spelling to fix a recurring mis-hearing. Words you correct after text is typed are added here automatically.")
+    if (d.dictionary.isEmpty()) Hint("Nothing here yet.")
+    d.dictionary.forEachIndexed { index, line ->
+        val entry = PersonalDictionary.parse(listOf(line)).firstOrNull()
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(entry?.written ?: line, fontWeight = FontWeight.SemiBold)
+                if (entry != null && entry.heard.isNotEmpty()) Hint("heard as: ${entry.heard.joinToString(", ")}")
+            }
+            IconButton(onClick = { dictation { it.copy(dictionary = it.dictionary.filterIndexed { i, _ -> i != index }) } }) {
+                Icon(Icons.Default.Close, "Remove from dictionary")
+            }
+        }
+    }
+    var heard by remember { mutableStateOf("") }
+    var written by remember { mutableStateOf("") }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        OutlinedTextField(heard, { heard = it }, Modifier.weight(1f), singleLine = true, label = { Text("Heard as (optional)") }, placeholder = { Text("cloud") })
+        OutlinedTextField(written, { written = it }, Modifier.weight(1f), singleLine = true, label = { Text("Should be") }, placeholder = { Text("Claude") })
+        Button(enabled = written.isNotBlank(), onClick = {
+            val line = if (heard.isBlank()) written.trim() else "${heard.trim()} => ${written.trim()}"
+            dictation { it.copy(dictionary = (it.dictionary + line).distinct()) }
+            heard = ""; written = ""
+        }) { Text("Add") }
+    }
 
     HorizontalDivider()
     Title("Snippets")

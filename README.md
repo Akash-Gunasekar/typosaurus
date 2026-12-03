@@ -60,6 +60,26 @@ https://github.com/user-attachments/assets/b457e95f-9d35-4b12-b5b9-c597341e4275
 
 **Desktop settings**: Appearance (theme and palette), then privacy, hotkeys and permissions, keys and models.
 
+<p align="center"><img src="docs/screenshots/desktop-animation-typed.gif" width="460" alt="Animation: words pop in while you speak, then the text is typed with bubbles"></p>
+
+**Typing animation**: words pop in one by one as you speak, and when the text is typed it lands with bubbles rising from the pill.
+
+<p align="center"><img src="docs/screenshots/desktop-animation-learned.gif" width="520" alt="Animation: learning a correction"></p>
+
+**Learning animation**: fix a word after it was typed and the pill says "Learning your correction", then "Added to dictionary" with bubbles and an Undo button.
+
+<p align="center"><img src="docs/screenshots/desktop-learned.png" width="460" alt="The learning pop-up in dark and light"></p>
+
+**Learns from your fixes**: change "cloud" to "Claude" after it was typed and `cloud → Claude` is added to your dictionary (dark above, light below).
+
+<p align="center"><img src="docs/screenshots/desktop-settings-sounds.png" width="420" alt="Sounds and learning settings"></p>
+
+**Sounds and learning**: switch the sounds (start, stop, typed, learned, error) and learning from corrections on or off.
+
+<p align="center"><img src="docs/screenshots/desktop-settings-dictionary.png" width="420" alt="Dictionary settings"></p>
+
+**Dictionary**: learned and hand-added words, each removable, with a form to add your own "heard as" spelling.
+
 ## What it does
 
 | | |
@@ -79,8 +99,10 @@ https://github.com/user-attachments/assets/b457e95f-9d35-4b12-b5b9-c597341e4275
 **Typosaurus Voice**: hold ⌃⌥ anywhere, speak, release, and polished text is typed into the focused app. A small
 pill with a live waveform shows while you talk; hover it to see the words so far and switch tone or format
 (notes, email, to-do…) on the fly. Add ⇧ for Formal, ⌘ to edit selected text by voice. Same engine and keys as the
-keyboard. Pick one of nine colour palettes (each with a dark and a light version) in its Settings; the Android
-keyboard keeps its own theme. See [desktop/](desktop/README.md).
+keyboard. It has soft sounds for start, stop and typed text, animated words and bubbles, and it **learns from your
+corrections**: fix "cloud" to "Claude" after it was typed and the word goes into your dictionary. Pick one of nine
+colour palettes (each with a dark and a light version) in its Settings; the Android keyboard keeps its own theme.
+See [desktop/](desktop/README.md).
 
 ## Install (Android)
 
