@@ -224,6 +224,16 @@ class DictationPipelineTest {
         assertFalse(pipeline(cfg(consent = false), FakeLlm(reply("x"))).voiceEdit("shorter", "keep me").enhanced)
     }
 
+    @Test fun askAiAnswersEvenWhenPolishIsOffAndIsNotLimitedToTheLengthOfTheQuestion() = runTest {
+        val long = "Sure. " + "Here is a detailed answer. ".repeat(20)
+        val llm = FakeLlm(reply(long))
+        val out = pipeline(cfg(DictationSettings(polish = false)), llm).polish("how do i politely decline", VoiceTemplates.ask, AppCategory.Work)
+        assertEquals(long.trim(), out.text.trim())
+        assertTrue(out.enhanced)
+        val sys = llm.requests.single().system
+        assertTrue("request or a question" in sys && "workplace chat" in sys, sys)
+    }
+
     @Test fun blankTranscriptIsNotSentAnywhere() = runTest {
         val llm = FakeLlm(reply("x"))
         val out = pipeline(cfg(), llm).polish("  um  ", VoiceTemplates.clean, AppCategory.Other)

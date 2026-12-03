@@ -57,6 +57,9 @@ sealed interface HotkeyEvent {
     /** A quick tap: keep listening hands-free until the hotkey is pressed again. */
     data object Lock : HotkeyEvent
 
+    /** A quick double tap: open the dialog (tone, format, mode); listening goes on hands-free. */
+    data object Dialog : HotkeyEvent
+
     /** Finish and type. */
     data object Stop : HotkeyEvent
 
@@ -70,6 +73,8 @@ sealed interface HotkeyEvent {
  *
  * - Hold the chord: listening starts; release all its keys: it ends (push to talk).
  * - Tap the chord (shorter than [tapMs]): hands-free until the chord is pressed again.
+ * - Tap it twice quickly (the second press within [doubleTapMs] of the first tap): the dialog opens instead, with the
+ *   same tone / format / mode choices as hovering the pill; the next press then finishes.
  * - Any other key within [accidentMs] of starting cancels, so Cmd-Tab and friends never type anything.
  * - Esc cancels at any time.
  * - The chord must match exactly: extra keys held (⌃⌥ plus a letter) never start a session.
@@ -78,11 +83,12 @@ class ChordTracker(
     private val modes: () -> List<HotkeyMode>,
     private val tapMs: Long = 300,
     private val accidentMs: Long = 400,
+    private val doubleTapMs: Long = 450,
 ) {
     private sealed interface Phase {
         data object Idle : Phase
         class Held(val mode: HotkeyMode, val since: Long) : Phase
-        class Locked(val mode: HotkeyMode) : Phase
+        class Locked(val mode: HotkeyMode, val since: Long, var dialogOpen: Boolean = false) : Phase
     }
 
     private var phase: Phase = Phase.Idle
@@ -131,9 +137,14 @@ class ChordTracker(
                 } else null
             }
             is Phase.Locked -> if (exactMatch() != null) {
-                phase = Phase.Idle
-                waitForRelease = true
-                HotkeyEvent.Stop
+                if (!p.dialogOpen && nowMs - p.since < doubleTapMs) {
+                    p.dialogOpen = true // a quick second tap: show the dialog and keep listening
+                    HotkeyEvent.Dialog
+                } else {
+                    phase = Phase.Idle
+                    waitForRelease = true
+                    HotkeyEvent.Stop
+                }
             } else null
         }
     }
@@ -150,7 +161,7 @@ class ChordTracker(
         // Push to talk ends when every key of the chord is up (letting go in any order).
         if (p.mode.chord.none { it in pressed }) {
             return if (nowMs - p.since < tapMs) {
-                phase = Phase.Locked(p.mode)
+                phase = Phase.Locked(p.mode, nowMs)
                 HotkeyEvent.Lock
             } else {
                 phase = Phase.Idle

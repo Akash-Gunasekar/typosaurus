@@ -81,7 +81,7 @@ fun SettingsWindow(
 ) {
     Window(onCloseRequest = onClose, title = "Typosaurus Voice — Settings", state = rememberWindowState(size = DpSize(760.dp, 760.dp))) {
       CompositionLocalProvider(LocalOverlay provides theme) {
-        MaterialTheme(colorScheme = theme.colorScheme) {
+        MaterialTheme(colorScheme = theme.colorScheme, typography = AppTypography) {
             Surface(Modifier.fillMaxSize()) {
                 var tab by remember { mutableStateOf(0) }
                 Column(Modifier.fillMaxSize()) {
@@ -158,11 +158,11 @@ private fun GeneralTab(store: ConfigStore, keys: KeyStore, hotkeyStatus: String?
     fun dictation(change: (DictationSettings) -> DictationSettings) = store.updateApp { it.copy(dictation = change(it.dictation)) }
 
     Title("Appearance")
-    Hint("Pick a palette; every one has a dark and a light version (shown left and right). It applies to the overlay and this window.")
+    Hint("Light is the default (the Android keyboard's light look). Pick a palette; every one has a dark and a light version (shown left and right). It applies to the overlay and this window.")
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         AppSettings.Theme.entries.forEach { mode ->
             FilterChip(
-                selected = app.theme == mode, onClick = { store.updateApp { it.copy(theme = mode) } },
+                selected = cfg.mode == mode, onClick = { store.update { it.copy(mode = mode) } },
                 label = { Text(if (mode == AppSettings.Theme.System) "System" else mode.name) },
             )
         }
@@ -205,7 +205,7 @@ private fun GeneralTab(store: ConfigStore, keys: KeyStore, hotkeyStatus: String?
     HorizontalDivider()
     Title("Hotkeys and permissions")
     Hint(
-        if (hotkeyStatus == null) "Hotkeys are active. Hold ⌃⌥ and speak; release to type. Tap it quickly for hands-free. Esc cancels."
+        if (hotkeyStatus == null) "Hotkeys are active. Hold ⌃⌥ and speak; release and the polished text is typed. Tap it quickly for hands-free, double-tap to open the dialog (tone, format, ask, edit). Esc cancels."
         else "Hotkeys are not active: $hotkeyStatus",
     )
     if (Platform.isMac) {
@@ -264,7 +264,7 @@ private fun ModesTab(store: ConfigStore) {
     val t = LocalOverlay.current
     val cfg by store.config.collectAsState()
     Title("Hotkeys")
-    Hint("Hold the keys of a mode and speak; let go to type. A quick tap keeps listening hands-free until you press them again. Add a key while holding to switch to a bigger mode (hold ⌃⌥, then add ⇧ for Formal). While listening, hover the pill to change the tone or format for just that dictation.")
+    Hint("Hold the keys of a mode and speak; let go and the polished text is typed automatically. A quick tap keeps listening hands-free until you press them again; a quick double tap opens the dialog (the same one you get by hovering the pill) so you can change the tone, ask the AI, or switch to editing. Add a key while holding to switch to a bigger mode (hold ⌃⌥, then add ⇧ for Formal). While listening, hover the pill to change the tone or format for just that dictation.")
     fun change(id: String, f: (HotkeyMode) -> HotkeyMode) = store.update { c -> c.copy(modes = c.modes.map { if (it.id == id) f(it) else it }) }
 
     val duplicates = cfg.modes.filter { it.enabled }.groupBy { it.chord }.filter { it.value.size > 1 }.values.flatten().map { it.id }.toSet()

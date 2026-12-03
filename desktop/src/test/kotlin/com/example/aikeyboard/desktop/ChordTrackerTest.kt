@@ -33,6 +33,43 @@ class ChordTrackerTest {
         assertFalse(t.isActive)
     }
 
+    @Test fun aQuickDoubleTapOpensTheDialogAndKeepsListening() {
+        down(Key.Ctrl, 0); down(Key.Alt, 10)
+        up(Key.Alt, 100)
+        assertEquals(HotkeyEvent.Lock, up(Key.Ctrl, 120)) // first tap: hands-free
+        down(Key.Ctrl, 260)
+        assertEquals(HotkeyEvent.Dialog, down(Key.Alt, 275)) // second tap, 155 ms after the first
+        assertTrue(t.isActive)
+        assertNull(up(Key.Alt, 330)); assertNull(up(Key.Ctrl, 340))
+        assertTrue(t.isActive)
+    }
+
+    @Test fun afterTheDialogIsOpenTheNextPressFinishes() {
+        down(Key.Ctrl, 0); down(Key.Alt, 10); up(Key.Alt, 100); up(Key.Ctrl, 120)
+        down(Key.Ctrl, 260); down(Key.Alt, 275); up(Key.Alt, 330); up(Key.Ctrl, 340)
+        down(Key.Ctrl, 400) // even a quick third press finishes: the dialog is already open
+        assertEquals(HotkeyEvent.Stop, down(Key.Alt, 415))
+        assertFalse(t.isActive)
+    }
+
+    @Test fun aSlowSecondTapStillFinishesInsteadOfOpeningTheDialog() {
+        down(Key.Ctrl, 0); down(Key.Alt, 10); up(Key.Alt, 100); up(Key.Ctrl, 120)
+        down(Key.Ctrl, 900)
+        assertEquals(HotkeyEvent.Stop, down(Key.Alt, 915)) // more than 450 ms after the first tap
+    }
+
+    @Test fun escClosesAnOpenDialogWithoutTyping() {
+        down(Key.Ctrl, 0); down(Key.Alt, 10); up(Key.Alt, 100); up(Key.Ctrl, 120)
+        down(Key.Ctrl, 260); down(Key.Alt, 275); up(Key.Alt, 330); up(Key.Ctrl, 340)
+        assertEquals(HotkeyEvent.Cancel, down(Key.Esc, 1_000))
+        assertFalse(t.isActive)
+    }
+
+    @Test fun aHeldChordNeverOpensTheDialog() {
+        down(Key.Ctrl, 0); down(Key.Alt, 10)
+        assertEquals(HotkeyEvent.Stop, run { up(Key.Alt, 1_000); up(Key.Ctrl, 1_010) })
+    }
+
     @Test fun addingAKeyWhileHoldingSwitchesToTheBiggerMode() {
         down(Key.Ctrl, 0); down(Key.Alt, 10)
         assertEquals(HotkeyEvent.Upgrade(DefaultModes.formal), down(Key.Shift, 600))

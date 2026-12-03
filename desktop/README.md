@@ -11,6 +11,22 @@ A small pill appears at the bottom of the screen while you talk. Its waveform sc
 **Format** (Dictation / Notes / Meeting notes / To-do / Email / Message / Summary) for this dictation only, and
 **Cancel** or **Insert**.
 
+## The dialog: tone, ask, modify
+
+By default nothing needs choosing: hold, speak, let go. The tone is **Auto** (it follows the app you are in), the format
+is **Dictation**, and the polished text is typed as soon as it is ready.
+
+When you want more, **tap the hotkey twice quickly** (or just hover the pill while you talk). The card opens and,
+after a double tap, stays open while you carry on speaking hands-free:
+
+* **Mode**: Dictate, Formal, or **Edit selection** (select text anywhere, say what to change, and the selection is replaced).
+* **Tone**: Auto, Casual, Natural, Formal, or As spoken (no AI at all).
+* **Format**: Dictation, Notes, Meeting notes, To-do list, Email, Message, Summary, or **Ask AI**: what you say is treated
+  as a question or request and the *answer* is typed ("how do I politely decline this invite?" types the reply).
+* **Insert** or **Cancel** with the buttons, or press the hotkey once more to insert and Esc to cancel.
+
+![The dialog opened with a double tap](../docs/screenshots/desktop-dialog.png)
+
 ## Sounds and animations
 
 * **Sounds** (Settings › General, on by default): a short rising blip when listening starts, the same two notes
@@ -50,13 +66,20 @@ How it works, and what it will and won't do:
 
 ![Dictionary](../docs/screenshots/desktop-settings-dictionary.png)
 
-## Colours
+## Colours and font
 
-Settings › General › **Appearance** has nine palettes (Neon Teal, Deep Emerald, Midnight Indigo, Ocean Cyan,
-Graphite & Amber, Violet Slate, Coral on Charcoal, Soft Teal, Classic Blue). Every palette has a **dark** and a
-**light** version, and **System / Light / Dark** chooses between them (System follows the computer). Contrast is
-checked by tests, so text, the accent and buttons stay readable in both modes. The palettes live in `core/` and
-apply to the overlay and the settings window; the Android keyboard keeps its own theme.
+The default look is the **Android keyboard's light theme**: cream background, white cards, charcoal text and a slate-blue
+accent (its dark version is charcoal with neon teal). The app starts in **Light** whatever the computer is set to;
+Settings › General › **Appearance** switches to Dark or System.
+
+There are ten palettes (Typosaurus, Neon Teal, Deep Emerald, Midnight Indigo, Ocean Cyan, Graphite & Amber, Violet Slate,
+Coral on Charcoal, Soft Teal, Classic Blue). Every palette has a **dark** and a **light** version. Contrast is checked by
+tests, so text, the accent and buttons stay readable in both modes. The Typosaurus palette uses the Android theme's
+colours exactly, except that its light accent is one step deeper than the keyboard's slate blue (the keyboard's
+`#4A90E2` is only 2.8:1 on the cream). The palettes live in `core/` and apply to the overlay and the settings window.
+
+The desktop app's font is **DM Sans** (SIL Open Font License, bundled in `src/main/resources/fonts` with its licence),
+so it looks the same on every computer. The Android keyboard keeps its own font (Inter) and theme.
 
 ![Desktop settings](../docs/screenshots/desktop-settings.png)
 
@@ -64,10 +87,11 @@ apply to the overlay and the settings window; the Android keyboard keeps its own
 
 | Keys | What it does |
 |---|---|
-| hold **⌃⌥** | Dictate. Release to type. |
+| hold **⌃⌥** | Dictate. Release and the text is transcribed, polished by your AI and **typed automatically**. |
 | hold **⌃⌥**, add **⇧** | Switch to **Formal** while still holding |
 | hold **⌃⌥**, add **⌘** | **Edit selection**: select text anywhere, say what to change ("make it shorter"), release |
 | quick **tap** of any of them | Hands-free: keeps listening until you press the keys again |
+| quick **double tap** | Opens the **dialog** (the card you get by hovering the pill) and keeps listening hands-free: change the mode, tone or format, or pick **Ask AI**; press the keys once more to insert |
 | **Esc** | Cancel; nothing is typed |
 
 Keys must match exactly, and any other key pressed within 0.4 s cancels, so shortcuts like ⌃⌥⌘+arrow never type anything.

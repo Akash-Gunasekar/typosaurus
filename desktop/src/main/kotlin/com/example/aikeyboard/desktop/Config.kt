@@ -25,6 +25,12 @@ data class DesktopConfig(
     val modes: List<HotkeyMode> = DefaultModes.all,
     /** Distance from the bottom of the screen to the overlay, in dp. */
     val overlayBottomMargin: Int = 72,
+    /**
+     * Light, dark, or follow the computer. Light is the default: the Typosaurus look from the Android keyboard in its
+     * light version (cream background, slate-blue accent, charcoal text). This is the desktop's own setting; the
+     * Android app keeps following the phone.
+     */
+    val mode: AppSettings.Theme = AppSettings.Theme.Light,
     /** Short sounds when listening starts and stops, when text is typed, and when a word is learned. */
     val sounds: Boolean = true,
     /** Watch the text box after typing; a word you fix is added to the dictionary. */

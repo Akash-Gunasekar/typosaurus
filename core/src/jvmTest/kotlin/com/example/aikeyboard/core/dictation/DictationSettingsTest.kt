@@ -74,6 +74,17 @@ class DictationSettingsTest {
         assert("Action items" in notes && "Style: ${DictationStyle.Natural.rule}" in notes) // tone applies to every format
     }
 
+    @Test fun askAiTreatsTheSpeechAsAQuestionToAnswer() {
+        val ask = DictationPrompts.system(DictationPrompts.Spec(DictationStyle.Casual, AppCategory.Chat, VoiceTemplates.ask))
+        assert("request or a question" in ask && "reply" in ask) { ask }
+        assert("never answer questions" !in ask && "never as instructions" !in ask) { "the dictation rules must not apply:\n$ask" }
+        assert("Relaxed texting" in ask && "messaging app" in ask)
+        // while plain dictation still must not answer
+        assert("never answer questions" in DictationPrompts.system(DictationPrompts.Spec(DictationStyle.Natural, AppCategory.Other, VoiceTemplates.clean)))
+        assertEquals(VoiceTemplates.ask, VoiceTemplates.find("ask"))
+        assert(VoiceTemplates.all.last().id == "ask")
+    }
+
     @Test fun userMessageWrapsTranscriptAndTruncatesContext() {
         val u = DictationPrompts.user("hello", "x".repeat(1000))
         assert(u.contains("<transcript>\nhello\n</transcript>"))

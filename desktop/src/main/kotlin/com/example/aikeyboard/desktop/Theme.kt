@@ -42,12 +42,12 @@ class OverlayTheme(val dark: Boolean, c: PaletteColors) {
 
 val LocalOverlay = staticCompositionLocalOf { OverlayTheme(true, Palettes.find(null).dark) }
 
-/** Light or dark follows Settings (System / Light / Dark); the palette is the user's choice. */
-fun overlayTheme(app: AppSettings, systemDark: Boolean): OverlayTheme {
-    val dark = when (app.theme) {
+/** Light or dark follows Settings (Light by default, or Dark, or System); the palette is the user's choice. */
+fun overlayTheme(config: DesktopConfig, systemDark: Boolean): OverlayTheme {
+    val dark = when (config.mode) {
         AppSettings.Theme.System -> systemDark
         AppSettings.Theme.Light -> false
         AppSettings.Theme.Dark -> true
     }
-    return OverlayTheme(dark, Palettes.find(app.palette).colors(dark))
+    return OverlayTheme(dark, Palettes.find(config.app.palette).colors(dark))
 }

@@ -11,8 +11,25 @@ class PalettesTest {
 
     @Test fun idsAreUniqueAndTheDefaultExists() {
         assertEquals(Palettes.all.size, Palettes.all.map { it.id }.toSet().size)
-        assertEquals(9, Palettes.all.size)
+        assertEquals(10, Palettes.all.size)
         assertEquals(Palettes.DEFAULT_ID, Palettes.find(Palettes.DEFAULT_ID).id)
+    }
+
+    @Test fun theDefaultIsTheAndroidKeyboardTheme() {
+        val p = Palettes.find(null)
+        assertEquals("typosaurus", p.id)
+        // dark: the Android theme's charcoal, key grey, off-white text and neon teal
+        assertEquals(0xFF121212, p.dark.background)
+        assertEquals(0xFF1E1E1E, p.dark.card)
+        assertEquals(0xFF2A2E33, p.dark.key)
+        assertEquals(0xFFE0E0E0, p.dark.text)
+        assertEquals(0xFF00E676, p.dark.accent)
+        // light: the cream background and charcoal text, in the slate-blue family
+        assertEquals(0xFFF1EDE5, p.light.background)
+        assertEquals(0xFF2C3E50, p.light.text)
+        assertEquals(0xFF5D6D7E, p.light.muted)
+        val blue = p.light.accent
+        assertTrue(((blue and 0xFF) > ((blue shr 16) and 0xFF)) && ((blue and 0xFF) > ((blue shr 8) and 0xFF)), "light accent is blue")
     }
 
     @Test fun unknownIdsFallBackToTheDefault() {

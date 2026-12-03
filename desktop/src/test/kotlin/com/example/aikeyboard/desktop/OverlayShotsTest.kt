@@ -47,24 +47,27 @@ class OverlayShotsTest {
     private fun render(
         widthDp: Int, heightDp: Int, probeX: Int, probeY: Int,
         // animations run on the frame clock, so the scene is stepped through these moments (default: settled after 1.5 s)
-        frames: List<Long> = listOf(0L, 100_000_000L, 1_600_000_000L),
+        frames: List<Long> = listOf(0L, 100_000_000L, 1_700_000_000L, 3_400_000_000L),
         content: @androidx.compose.runtime.Composable () -> Unit,
     ): Pair<ByteArray, Int> {
         val scene = ImageComposeScene(width = widthDp * 2, height = heightDp * 2, density = Density(2f), content = content)
         var image = scene.render(frames.first())
         for (t in frames.drop(1)) image = scene.render(t)
         val bytes = image.encodeToData(EncodedImageFormat.PNG)!!.bytes
-        val pixel = IntArray(1)
-        image.toComposeImageBitmap().readPixels(pixel, startX = probeX, startY = probeY, width = 1, height = 1)
+        // the colour of the first opaque pixel going down the column (the surface of the card or the pill), not a guess at coordinates
+        val column = IntArray(heightDp * 2)
+        image.toComposeImageBitmap().readPixels(column, startX = probeX, startY = 0, width = 1, height = heightDp * 2)
         scene.close()
-        return bytes to pixel[0]
+        val surface = column.firstOrNull { (it ushr 24) >= 0xE0 } ?: 0
+        return bytes to surface
     }
 
-    private fun overlay(name: String, ui: OverlayUi, expanded: Boolean, t: OverlayTheme, frames: List<Long> = listOf(0L, 100_000_000L, 1_600_000_000L)): Int {
+    private fun overlay(name: String, ui: OverlayUi, expanded: Boolean, t: OverlayTheme, frames: List<Long> = listOf(0L, 100_000_000L, 1_700_000_000L, 3_400_000_000L)): Int {
+        val modes = DefaultModes.all
         val size = overlaySize(ui, expanded)
         // probe a spot inside the hover card's text well (expanded) or the pill's left padding (compact)
-        val (bytes, pixel) = render(size.width.value.toInt(), size.height.value.toInt(), if (expanded) 60 else 24, if (expanded) 110 else (size.height.value.toInt()), frames) {
-            OverlayContent(ui, expanded, OverlayActions(), t)
+        val (bytes, pixel) = render(size.width.value.toInt(), size.height.value.toInt(), if (expanded) 60 else size.width.value.toInt(), 0, frames) {
+            OverlayContent(ui, expanded, OverlayActions(), t, modes = modes)
         }
         assertTrue(bytes.size > 500, "$name rendered nothing")
         save(name, bytes)
@@ -81,6 +84,7 @@ class OverlayShotsTest {
             val mode = if (dark) "dark" else "light"
             val pixel = overlay("matrix-${p.id}-$mode", listening, expanded = true, t = theme(p.id, dark))
             // the card is drawn in the palette's own surface colours, so light mode must actually be light
+            assertTrue((pixel ushr 24) >= 0xE0, "${p.id} $mode: no opaque card found in the render")
             val lum = luminance(pixel)
             if (dark) assertTrue(lum < 0.2, "${p.id} dark card is too bright ($lum)")
             else assertTrue(lum > 0.6, "${p.id} light card is too dark ($lum)")
@@ -106,7 +110,7 @@ class OverlayShotsTest {
             val t = theme(Palettes.DEFAULT_ID, dark)
             val (bytes, _) = render(760, 420, 2, 2) {
                 CompositionLocalProvider(LocalOverlay provides t) {
-                    MaterialTheme(colorScheme = t.colorScheme) {
+                    MaterialTheme(colorScheme = t.colorScheme, typography = AppTypography) {
                         Box(
                             Modifier.background(t.background).padding(16.dp),
                         ) { PaletteGrid(Palettes.DEFAULT_ID, {}) }
@@ -115,6 +119,15 @@ class OverlayShotsTest {
             }
             assertTrue(bytes.size > 500)
             save("palette-grid-${if (dark) "dark" else "light"}", bytes)
+        }
+    }
+
+    @Test fun theDialogOpenedWithADoubleTap() {
+        for (dark in listOf(true, false)) {
+            val mode = if (dark) "dark" else "light"
+            val t = theme(Palettes.DEFAULT_ID, dark)
+            overlay("dialog-pinned-$mode", listening.copy(locked = true, pinned = true, heard = "How do I politely decline the invite for Friday"), true, t)
+            overlay("dialog-ask-$mode", listening.copy(locked = true, pinned = true, template = VoiceTemplates.ask, heard = "How do I politely decline the invite for Friday"), true, t)
         }
     }
 
@@ -137,7 +150,7 @@ class OverlayShotsTest {
     /** Frame sequences (written only when OVERLAY_SHOT_DIR is set) that are assembled into the README animation. */
     @Test fun animationSequences() {
         val dir = System.getenv("OVERLAY_SHOT_DIR") ?: return
-        val t = theme(Palettes.DEFAULT_ID, true)
+        val t = theme(Palettes.DEFAULT_ID, false) // the default look is light
         val cloud = com.example.aikeyboard.core.dictation.Correction("cloud", "Claude")
         val typedText = "I asked Claude to draft the email, then review the numbers with the team."
 

@@ -40,25 +40,29 @@ https://github.com/user-attachments/assets/b457e95f-9d35-4b12-b5b9-c597341e4275
 
 ### Desktop: Typosaurus Voice
 
-<p align="center"><img src="docs/screenshots/desktop-hover-card.png" width="520" alt="Desktop overlay: waveform pill with the hover card"></p>
+<p align="center"><img src="docs/screenshots/desktop-hover-card.png" width="520" alt="Desktop overlay: waveform pill with the hover card, light"></p>
 
-**Hover card**: hold ⌃⌥ and talk; a pill with a live waveform appears, and hovering it shows the words heard so far with tone and format choices.
+**Hover card (the default, light)**: hold ⌃⌥ and talk; a pill with a live waveform appears, and hovering it shows the words heard so far with mode, tone and format choices. The text is typed automatically when you let go.
 
-<p align="center"><img src="docs/screenshots/desktop-hover-card-light.png" width="520" alt="Desktop overlay in a light palette"></p>
+<p align="center"><img src="docs/screenshots/desktop-hover-card-dark.png" width="520" alt="Desktop overlay in dark mode"></p>
 
-**Light mode**: the same overlay in a light palette (Soft Teal); every palette has a dark and a light version.
+**Dark mode**: the same overlay in dark; every palette has a dark and a light version, and light is the default.
+
+<p align="center"><img src="docs/screenshots/desktop-dialog.png" width="760" alt="The dialog opened with a double tap"></p>
+
+**Double-tap dialog**: tap the hotkey twice quickly and the same card opens and stays open (it keeps listening hands-free): change the mode (Dictate, Formal, Edit selection), the tone, or the format, including **Ask AI**, which answers what you said instead of typing it.
 
 <p align="center"><img src="docs/screenshots/desktop-pill-states.png" width="760" alt="The pill's states in dark and light"></p>
 
-**Pill states**: listening, hands-free (🔒), transcribing, polishing, typed, and an error that links to Settings, in dark (top) and light (bottom).
+**Pill states**: listening, hands-free (🔒), transcribing, polishing, typed, and an error that links to Settings, in light (top, the default) and dark (bottom).
 
 <p align="center"><img src="docs/screenshots/desktop-palettes.png" width="760" alt="Nine palettes in dark and light"></p>
 
-**Palettes**: nine colour palettes, each shown in dark (left) and light (right), chosen in Settings.
+**Palettes**: ten colour palettes (the first is the default, the Android keyboard's look), each shown in dark (left) and light (right), chosen in Settings.
 
 <p align="center"><img src="docs/screenshots/desktop-settings.png" width="420" alt="Desktop settings with the palette picker"></p>
 
-**Desktop settings**: Appearance (theme and palette), then privacy, hotkeys and permissions, keys and models.
+**Desktop settings**: Appearance (Light is the default; System and Dark are one tap away; ten palettes), then privacy, hotkeys and permissions, keys and models.
 
 <p align="center"><img src="docs/screenshots/desktop-animation-typed.gif" width="460" alt="Animation: words pop in while you speak, then the text is typed with bubbles"></p>
 
@@ -99,9 +103,12 @@ https://github.com/user-attachments/assets/b457e95f-9d35-4b12-b5b9-c597341e4275
 **Typosaurus Voice**: hold ⌃⌥ anywhere, speak, release, and polished text is typed into the focused app. A small
 pill with a live waveform shows while you talk; hover it to see the words so far and switch tone or format
 (notes, email, to-do…) on the fly. Add ⇧ for Formal, ⌘ to edit selected text by voice. Same engine and keys as the
-keyboard. It has soft sounds for start, stop and typed text, animated words and bubbles, and it **learns from your
+keyboard. By default it is automatic: hold, speak, let go, and the text is transcribed, polished by your AI and typed
+for you (tone follows the app you are in). Tap the hotkey twice quickly to open a dialog where you can change the tone,
+ask the AI a question, or edit by voice. It has soft sounds for start, stop and typed text, animated words and bubbles, and it **learns from your
 corrections**: fix "cloud" to "Claude" after it was typed and the word goes into your dictionary. Pick one of nine
-colour palettes (each with a dark and a light version) in its Settings; the Android keyboard keeps its own theme.
+colour palettes (each with a dark and a light version) in its Settings; the default is the Android keyboard's light
+theme, and the app uses the DM Sans font (the Android keyboard keeps Inter and its own theme).
 See [desktop/](desktop/README.md).
 
 ## Install (Android)

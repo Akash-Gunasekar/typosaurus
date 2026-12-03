@@ -106,6 +106,7 @@ fun main() {
             is HotkeyEvent.Start -> { watcher.stop(); session.start(event.mode) }
             is HotkeyEvent.Upgrade -> session.upgrade(event.mode)
             HotkeyEvent.Lock -> session.lock()
+            HotkeyEvent.Dialog -> session.openDialog()
             HotkeyEvent.Stop -> session.stop()
             HotkeyEvent.Cancel -> session.cancel()
         }
@@ -116,7 +117,7 @@ fun main() {
         val cfg by store.config.collectAsState()
         val status by hotkeyStatus.collectAsState()
         val systemDark = isSystemInDarkTheme()
-        val theme = remember(cfg.app.theme, cfg.app.palette, systemDark) { overlayTheme(cfg.app, systemDark) }
+        val theme = remember(cfg.mode, cfg.app.palette, systemDark) { overlayTheme(cfg, systemDark) }
         // First run: open the settings so the privacy notice and a key can be set.
         var settingsOpen by remember { mutableStateOf(!cfg.app.consentGiven) }
         LaunchedEffect(Unit) { hotkeyStatus.value = hotkeys.start() }
@@ -148,8 +149,10 @@ fun main() {
                 onTemplate = session::setTemplate,
                 onOpenSettings = { settingsOpen = true },
                 onUndoLearned = { session.ui.value.learned?.let(learning::undo) },
+                onMode = session::upgrade,
             ),
             theme,
+            modes = cfg.modes,
         )
         if (settingsOpen) SettingsWindow(store, keys, status, theme) { settingsOpen = false }
     }

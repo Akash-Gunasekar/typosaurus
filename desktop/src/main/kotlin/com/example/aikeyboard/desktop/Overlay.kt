@@ -107,6 +107,8 @@ class OverlayActions(
     val onTemplate: (VoiceTemplate) -> Unit = {},
     val onOpenSettings: () -> Unit = {},
     val onUndoLearned: () -> Unit = {},
+    /** Switch to another hotkey mode (for example from Dictate to Edit selection) for this recording. */
+    val onMode: (HotkeyMode) -> Unit = {},
 )
 
 /** A back-ease-out: overshoots a little and settles, which is what makes things look like they "pop". */
@@ -130,7 +132,7 @@ private fun pillWidth(ui: OverlayUi): Dp = when (ui.phase) {
 private val CompactWidth = 440.dp
 
 /** Wide enough for the tone row on one line and tall enough for every chip row and the buttons. */
-val ExpandedSize = DpSize(468.dp, 440.dp)
+val ExpandedSize = DpSize(468.dp, 486.dp)
 
 /** The "added to dictionary" pop-up gets headroom, so its bubbles have room to rise. */
 private val ToastSize = DpSize(CompactWidth, 104.dp)
@@ -149,7 +151,7 @@ private val cardPhases = setOf(Phase.Listening, Phase.Transcribing, Phase.Polish
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun OverlayWindow(ui: OverlayUi, bottomMargin: Int, actions: OverlayActions, theme: OverlayTheme) {
+fun OverlayWindow(ui: OverlayUi, bottomMargin: Int, actions: OverlayActions, theme: OverlayTheme, modes: List<HotkeyMode> = emptyList()) {
     val active = ui.phase != Phase.Idle
 
     var hovered by remember { mutableStateOf(false) }
@@ -157,8 +159,8 @@ fun OverlayWindow(ui: OverlayUi, bottomMargin: Int, actions: OverlayActions, the
     LaunchedEffect(hovered) {
         if (hovered) lingering = true else { delay(450); lingering = false } // a quick slip off the card doesn't close it
     }
-    // The typed text is shown for a few seconds without hovering; otherwise the card follows the mouse.
-    val wantsCard = ui.phase in cardPhases && (lingering || ui.phase == Phase.Done)
+    // The dialog stays open after a double tap and shows the typed text for a few seconds; otherwise it follows the mouse.
+    val wantsCard = ui.phase in cardPhases && (lingering || ui.pinned || ui.phase == Phase.Done)
 
     var bigWindow by remember { mutableStateOf(false) }
     LaunchedEffect(wantsCard) { if (wantsCard) bigWindow = true else { delay(280); bigWindow = false } }
@@ -197,7 +199,7 @@ fun OverlayWindow(ui: OverlayUi, bottomMargin: Int, actions: OverlayActions, the
                 .onPointerEvent(PointerEventType.Enter) { hovered = true }
                 .onPointerEvent(PointerEventType.Exit) { hovered = false },
         ) {
-            OverlayContent(if (active) ui else lastUi, wantsCard, actions, theme, visible = active)
+            OverlayContent(if (active) ui else lastUi, wantsCard, actions, theme, visible = active, modes = modes)
         }
     }
 }
@@ -220,9 +222,9 @@ private fun screenBounds(): ScreenBounds = runCatching {
  * slides the hover card open above the pill.
  */
 @Composable
-fun OverlayContent(ui: OverlayUi, expanded: Boolean, actions: OverlayActions, theme: OverlayTheme, visible: Boolean = true) {
+fun OverlayContent(ui: OverlayUi, expanded: Boolean, actions: OverlayActions, theme: OverlayTheme, visible: Boolean = true, modes: List<HotkeyMode> = emptyList()) {
     CompositionLocalProvider(LocalOverlay provides theme) {
-        MaterialTheme(colorScheme = theme.colorScheme) {
+        MaterialTheme(colorScheme = theme.colorScheme, typography = AppTypography) {
             AnimatedVisibility(
                 visible = visible,
                 modifier = Modifier.fillMaxSize(),
@@ -236,7 +238,7 @@ fun OverlayContent(ui: OverlayUi, expanded: Boolean, actions: OverlayActions, th
                         exit = fadeOut(tween(110)) + slideOutVertically(tween(170)) { it / 6 } + shrinkVertically(tween(170)),
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            DetailCard(ui, actions)
+                            DetailCard(ui, actions, modes)
                             Spacer(Modifier.height(6.dp))
                         }
                     }
@@ -416,7 +418,7 @@ private fun Bubbles(trigger: Any?, color: Color, modifier: Modifier = Modifier) 
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DetailCard(ui: OverlayUi, actions: OverlayActions, modifier: Modifier = Modifier) {
+private fun DetailCard(ui: OverlayUi, actions: OverlayActions, modes: List<HotkeyMode>, modifier: Modifier = Modifier) {
     val t = LocalOverlay.current
     Column(
         modifier.width(ExpandedSize.width).clip(RoundedCornerShape(18.dp)).background(t.card).border(1.dp, t.border, RoundedCornerShape(18.dp)).padding(14.dp),
@@ -432,6 +434,7 @@ private fun DetailCard(ui: OverlayUi, actions: OverlayActions, modifier: Modifie
             val hint = when {
                 ui.phase == Phase.Done -> "Typed"
                 ui.phase != Phase.Listening -> ""
+                ui.pinned -> "Dialog open · press the hotkey to insert"
                 ui.locked -> "Hands-free · press the hotkey again to finish"
                 else -> "Release the hotkey to finish"
             }
@@ -460,6 +463,12 @@ private fun DetailCard(ui: OverlayUi, actions: OverlayActions, modifier: Modifie
         }
 
         if (ui.phase == Phase.Listening || ui.phase == Phase.Transcribing) {
+            val choices = modes.filter { it.enabled }
+            if (ui.phase == Phase.Listening && choices.size > 1) {
+                ChipGroup("Mode") {
+                    choices.forEach { m -> ToneChip(m.name, ui.mode?.id == m.id) { actions.onMode(m) } }
+                }
+            }
             ChipGroup("Tone") {
                 ToneChip("Auto", ui.style == null && ui.mode?.style == null) { actions.onStyle(null) }
                 listOf(DictationStyle.Casual, DictationStyle.Natural, DictationStyle.Formal, DictationStyle.Raw).forEach { s ->

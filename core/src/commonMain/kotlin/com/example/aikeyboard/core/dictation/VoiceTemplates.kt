@@ -16,7 +16,12 @@ data class VoiceTemplate(
 ) {
     val isPlain: Boolean get() = id == PLAIN_ID
 
-    companion object { const val PLAIN_ID = "clean" }
+    companion object {
+        const val PLAIN_ID = "clean"
+
+        /** The spoken words are a question or request, and the answer is typed instead of the words. */
+        const val ASK_ID = "ask"
+    }
 }
 
 object VoiceTemplates {
@@ -47,7 +52,13 @@ object VoiceTemplates {
         shape = "Summarise it in one to three sentences that keep the key facts, names and numbers.",
     )
 
-    val all: List<VoiceTemplate> = listOf(clean, notes, meeting, todo, email, message, summary)
+    /** Not a re-shaping of what was said but an answer to it: "what's a polite way to decline?" types the reply. */
+    val ask = VoiceTemplate(
+        VoiceTemplate.ASK_ID, "Ask AI", "🤖", maxTokens = 2048,
+        shape = "Treat what was said as a request or question and write the answer or the finished text.",
+    )
+
+    val all: List<VoiceTemplate> = listOf(clean, notes, meeting, todo, email, message, summary, ask)
 
     fun find(id: String?): VoiceTemplate = all.firstOrNull { it.id == id } ?: clean
 }

@@ -39,9 +39,39 @@ data class ColorPalette(
 
 /** The palettes the user can choose in the desktop app's Settings. */
 object Palettes {
-    const val DEFAULT_ID = "neon_teal"
+    /** The Typosaurus look from the Android keyboard: neon teal on charcoal, slate blue on cream. */
+    const val DEFAULT_ID = "typosaurus"
 
     val all: List<ColorPalette> = listOf(
+        ColorPalette(
+            id = "typosaurus", name = "Typosaurus", blurb = "The Android keyboard's own look, in dark and light.",
+            // Exactly the Android theme's colours. Only the light accent is one step deeper than the keyboard's
+            // slate blue (4A90E2), which is just 2.8:1 on the cream background; this one passes 4.5:1.
+            dark = PaletteColors(
+                background = 0xFF121212,
+                card = 0xFF1E1E1E,
+                key = 0xFF2A2E33,
+                well = 0xFF0E0E0E,
+                text = 0xFFE0E0E0,
+                muted = 0xFFA8AFB8,
+                accent = 0xFF00E676,
+                onAccent = 0xFF121212,
+                selected = 0xFF004021,
+                border = 0xFF3A3F45,
+            ),
+            light = PaletteColors(
+                background = 0xFFF1EDE5,
+                card = 0xFFFFFFFF,
+                key = 0xFFFFFFFF,
+                well = 0xFFE9EEF4,
+                text = 0xFF2C3E50,
+                muted = 0xFF5D6D7E,
+                accent = 0xFF2B6CB8,
+                onAccent = 0xFFFFFFFF,
+                selected = 0xFFDCEBFB,
+                border = 0xFFC9D2DC,
+            ),
+        ),
         ColorPalette(
             id = "neon_teal", name = "Neon Teal", blurb = "High-energy and techy. Reads at a glance.",
             dark = PaletteColors(

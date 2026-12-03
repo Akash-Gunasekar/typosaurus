@@ -26,6 +26,7 @@ import org.junit.Test
 import kotlin.math.PI
 import kotlin.math.sin
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 private fun tone(ms: Int, amplitude: Int = 4000, hz: Double = 220.0) =
@@ -231,6 +232,39 @@ class SessionTest {
         val ui = waitFor("error") { s.ui.value.takeIf { it.phase == Phase.Error } }
         assertTrue(ui.message!!.contains("Select some text"))
         assertTrue(out.pasted.isEmpty())
+    }
+
+    @Test fun theDialogStaysOpenUntilItIsClosedAndAnyModeCanBeChosenFromIt() {
+        val mic = FakeMic(); val out = FakeOutput()
+        val s = session(mic, out, FakeStt(listOf({ "hello" })))
+        s.start(DefaultModes.dictate)
+        waitFor("listening") { s.ui.value.takeIf { it.phase == Phase.Listening } }
+        assertFalse(s.ui.value.pinned)
+        s.openDialog()
+        assertTrue(s.ui.value.pinned && s.ui.value.locked)
+        // the dialog's Mode chips can switch in any direction, not just to a bigger chord
+        s.upgrade(DefaultModes.edit)
+        assertEquals("Edit selection", s.ui.value.mode!!.name)
+        s.upgrade(DefaultModes.dictate)
+        assertEquals("Dictate", s.ui.value.mode!!.name)
+        assertTrue(s.ui.value.pinned)
+        s.cancel()
+        assertFalse(s.ui.value.pinned)
+    }
+
+    @Test fun askAiFromTheDialogTypesTheAnswerNotTheQuestion() {
+        val mic = FakeMic(); val out = FakeOutput()
+        val llm = FakeLlm { "Thanks for thinking of me, but I can't make it this time." }
+        val s = session(mic, out, FakeStt(listOf({ "um how do i politely decline the invite" })), llm)
+        s.start(DefaultModes.dictate)
+        s.openDialog()
+        s.setTemplate(com.example.aikeyboard.core.dictation.VoiceTemplates.ask) // chosen in the dialog
+        mic.say(tone(1500) + quiet(1000))
+        s.stop()
+        waitFor("typed") { out.pasted.firstOrNull() }
+        assertEquals(listOf("Thanks for thinking of me, but I can't make it this time."), out.pasted)
+        assertTrue("request or a question" in llm.requests.single().system)
+        assertTrue("how do i politely decline the invite" in llm.requests.single().user.lowercase())
     }
 
     @Test fun upgradingTheModeWhileListeningChangesTheTone() {

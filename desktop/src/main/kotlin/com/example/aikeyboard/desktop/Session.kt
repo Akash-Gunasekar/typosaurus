@@ -44,6 +44,8 @@ data class OverlayUi(
     val mode: HotkeyMode? = null,
     /** Hands-free: a quick tap was made, so listening goes on until the hotkey is pressed again. */
     val locked: Boolean = false,
+    /** The dialog was opened with a double tap: it stays open (hovering is not needed) until you insert or cancel. */
+    val pinned: Boolean = false,
     /** Recent loudness, newest last, for the scrolling waveform. */
     val levels: List<Float> = emptyList(),
     /** Words recognised so far (finished utterances). */
@@ -119,6 +121,9 @@ class DictationSession(
     }
 
     fun lock() { if (isActive) _ui.update { it.copy(locked = true) } }
+
+    /** A double tap of the hotkey: keep listening hands-free and open the dialog (tone, format, mode) until it is closed. */
+    fun openDialog() { if (isActive) _ui.update { it.copy(locked = true, pinned = true) } }
 
     /** Finish and type. */
     fun stop() { finish?.complete(true) }
