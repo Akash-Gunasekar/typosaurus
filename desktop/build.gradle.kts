@@ -46,6 +46,13 @@ compose.desktop {
             packageName = "Typosaurus Voice"
             packageVersion = "1.2.0"
             description = "Hold a hotkey and speak: Typosaurus types polished text into any app."
+            windows {
+                menuGroup = "Typosaurus"   // Start menu folder
+                shortcut = true            // desktop shortcut
+                dirChooser = true
+                perUserInstall = true      // no administrator rights needed
+                upgradeUuid = "6f3b7a4e-5c1d-4d8a-9a52-3e0c9b1f7d24" // lets a newer installer replace an older one
+            }
             macOS {
                 bundleID = "com.example.aikeyboard.desktop"
                 // Menu-bar only app: no Dock icon.
