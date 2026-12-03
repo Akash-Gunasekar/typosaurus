@@ -18,7 +18,7 @@ import kotlin.math.max
 
 /**
  * Captures 16 kHz mono speech from the microphone into memory. Nothing is written to disk. Stops when
- * [stop] is called, after silence (see [Endpointer]) or at the length limit. Call every method from the main thread.
+ * [stop] is called, at the length limit, or, only if the user asked for it, after silence (see [Endpointer]). Call every method from the main thread.
  */
 class AudioRecorder(private val scope: CoroutineScope) {
 
@@ -34,7 +34,7 @@ class AudioRecorder(private val scope: CoroutineScope) {
      * microphone could not be opened. Neither is called after [cancel].
      */
     @SuppressLint("MissingPermission") // checked by the caller before recording starts
-    fun start(autoStopMs: Int, maxSeconds: Int, onLevel: (Float) -> Unit, onFinished: (Result?) -> Unit) {
+    fun start(silenceStopMs: Int, maxSeconds: Int, onLevel: (Float) -> Unit, onFinished: (Result?) -> Unit) {
         cancel()
         stopRequested = false
         job = scope.launch(Dispatchers.IO) {
@@ -56,7 +56,7 @@ class AudioRecorder(private val scope: CoroutineScope) {
             var samples = ShortArray(Pcm.SAMPLE_RATE * 10)
             var count = 0
             val chunk = ShortArray(Pcm.FRAME_SAMPLES * 2) // 40 ms
-            val endpointer = Endpointer(autoStopMs)
+            val endpointer = Endpointer(silenceStopMs)
             var lastLevelAt = 0L
             try {
                 record.startRecording()

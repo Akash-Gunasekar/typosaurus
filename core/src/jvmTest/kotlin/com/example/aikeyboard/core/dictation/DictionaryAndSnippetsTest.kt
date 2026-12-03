@@ -87,3 +87,18 @@ class DictionaryAndSnippetsTest {
         assertTrue(p.slots.isEmpty())
     }
 }
+
+class RecogniserChoiceTest {
+    @Test fun prefersTheGuessWithTheUsersOwnTerms() {
+        val guesses = listOf("I love type a saurus", "I love Typosaurus", "I love dinosaurs")
+        assertEquals("I love Typosaurus", PersonalDictionary.pickBest(guesses, listOf("Typosaurus")))
+    }
+
+    @Test fun keepsTheFirstGuessWhenNothingMatchesOrThereIsNoDictionary() {
+        val guesses = listOf("hello world", "hollow world")
+        assertEquals("hello world", PersonalDictionary.pickBest(guesses, listOf("Typosaurus")))
+        assertEquals("hello world", PersonalDictionary.pickBest(guesses, emptyList()))
+        assertNull(PersonalDictionary.pickBest(emptyList(), listOf("x")))
+        assertEquals("only", PersonalDictionary.pickBest(listOf("", "only"), listOf("x")))
+    }
+}

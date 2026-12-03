@@ -150,6 +150,12 @@ fun PrivacyScreen(vm: SettingsViewModel, nav: NavController) {
         Hint("Password, PIN, non-text and incognito fields — and these apps (starter list):")
         FieldPolicy.DEFAULT_BLOCKED_PACKAGES.sorted().forEach { Hint(it) }
 
+        SwitchRow(
+            "Use my other keyboard in banking apps and password fields",
+            "Banking apps often warn that a third-party keyboard is active. In password fields and in the blocked apps below (a starter list of banking and password apps is included), Typosaurus hands over to the keyboard you used before it, so you type there with your phone's own keyboard.",
+            cfg.handOverInSensitiveApps,
+        ) { v -> vm.update { it.copy(handOverInSensitiveApps = v) } }
+
         SectionTitle("Never send text from these apps")
         cfg.blockedPackages.sorted().forEach { pkg ->
             Row(verticalAlignment = Alignment.CenterVertically) {

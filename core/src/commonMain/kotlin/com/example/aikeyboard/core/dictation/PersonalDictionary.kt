@@ -40,6 +40,18 @@ object PersonalDictionary {
         return if (first) null else sb.append('.').toString()
     }
 
+    /**
+     * The phone's recogniser returns several guesses. Prefer the one that contains the most of the user's own
+     * [terms] (names, jargon); otherwise keep the recogniser's first choice.
+     */
+    fun pickBest(candidates: List<String>, terms: List<String>): String? {
+        val usable = candidates.filter { it.isNotBlank() }
+        if (usable.size < 2 || terms.isEmpty()) return usable.firstOrNull()
+        val wanted = terms.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.distinct()
+        fun score(c: String): Int { val l = c.lowercase(); return wanted.count { it in l } }
+        return usable.maxByOrNull { score(it) * 10 - usable.indexOf(it) }
+    }
+
     /** Swaps known mis-hearings for the written form (whole words, any case). */
     fun applyReplacements(text: String, entries: List<DictionaryEntry>): String {
         var out = text

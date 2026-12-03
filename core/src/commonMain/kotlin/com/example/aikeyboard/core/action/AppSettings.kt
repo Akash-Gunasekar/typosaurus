@@ -21,6 +21,8 @@ data class AppSettings(
     /** Keep content-free latency / undo counters on this device (Settings › Diagnostics). */
     val usageStats: Boolean = true,
     val blockedPackages: Set<String> = emptySet(),
+    /** In password fields and blocked apps (banking...), switch to the user's previous keyboard instead of typing here. */
+    val handOverInSensitiveApps: Boolean = true,
 
     /** providerId -> base URL override (Custom, Ollama, self-hosted gateways). */
     val baseUrls: Map<String, String> = emptyMap(),

@@ -64,6 +64,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.EmojiEmotions
+import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.filled.KeyboardCapslock
 import androidx.compose.material.icons.filled.Lock
@@ -136,6 +137,8 @@ class KeyboardHandlers(
     val onVoiceReshape: (VoiceTemplate) -> Unit,
     val onVoiceDismiss: () -> Unit,
     val onVoiceSettings: () -> Unit,
+    /** Back to the user's other keyboard (or the system keyboard picker). */
+    val onSwitchKeyboard: () -> Unit,
     /** Replace the word being typed with this suggestion. */
     val onSuggestion: (String) -> Unit,
 )
@@ -262,6 +265,7 @@ fun KeyboardScreen(
                         listening = voice is DictationState.Listening,
                         onMic = { panel = Panel.Keys; handlers.onStartVoice() },
                         onMicHoldRelease = handlers.onStopVoice,
+                        onSwitchKeyboard = handlers.onSwitchKeyboard,
                         onShowSuggestions = if (suggestionsAvailable) ({ panel = Panel.Keys; showSuggestions = true }) else null,
                     )
                 }
@@ -474,6 +478,7 @@ private fun Toolbar(
     onMic: () -> Unit,
     /** Called when the mic button is released after being held, for push-to-talk. */
     onMicHoldRelease: () -> Unit,
+    onSwitchKeyboard: () -> Unit,
     /** Switch to the word-suggestion strip; null where suggestions are not available. */
     onShowSuggestions: (() -> Unit)? = null,
 ) {
@@ -491,6 +496,8 @@ private fun Toolbar(
                 " $blockedReason", Modifier.weight(1f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
             )
+            // Banking and password screens: one tap back to the phone's own keyboard.
+            ToolIcon(Icons.Outlined.Keyboard, "Switch to my other keyboard", false, onSwitchKeyboard)
         } else {
             quickActions.forEach { a -> AiIconButton(a.icon, a.name, enabled = online) { onAction(a) } }
             if (!online) Icon(Icons.Default.CloudOff, "Offline", Modifier.padding(start = 6.dp).size(18.dp), tint = MaterialTheme.colorScheme.error)

@@ -219,6 +219,16 @@ fun VoicePanel(
                     ) { Icon(Icons.Default.Stop, "Stop and insert", tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(30.dp)) }
                     Spacer(Modifier.width(64.dp)) // keeps the stop button centred against Cancel
                 }
+                if (height >= 200.dp) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        if (state.ai) "Keeps listening · tap ■ to insert · Cancel to discard"
+                        else "Phone recogniser · tap ■ to insert · for better accuracy add a Groq key",
+                        Modifier.clickable(enabled = !state.ai, onClick = onOpenSettings),
+                        textAlign = TextAlign.Center, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                    )
+                }
                 // Templates need room; on the smallest key heights the panel shows just the mic.
                 if (!state.editing && height >= 190.dp) {
                     Spacer(Modifier.height(6.dp))

@@ -23,9 +23,13 @@ data class DictationSettings(
 
     /** Boost soft or whispered speech before it is sent. */
     val quietBoost: Boolean = true,
-    /** Stop by itself after this much silence; 0 = only when you tap. */
-    val autoStopMs: Int = 2000,
-    val maxSeconds: Int = 180,
+    /**
+     * Stop by itself after this much silence. 0 (the default) means never: listening continues through pauses
+     * until the user taps ■ (insert) or Cancel (discard).
+     */
+    val silenceStopMs: Int = 0,
+    /** Safety limit for one recording. */
+    val maxRecordingSeconds: Int = 600,
 
     /** With text selected, speaking edits it ("make it shorter") instead of typing over it. */
     val commandMode: Boolean = true,

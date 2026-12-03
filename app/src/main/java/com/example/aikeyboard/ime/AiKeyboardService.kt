@@ -3,6 +3,7 @@ package com.example.aikeyboard.ime
 import android.content.Intent
 import android.inputmethodservice.InputMethodService
 import android.os.SystemClock
+import android.view.inputmethod.InputMethodManager
 import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
@@ -81,6 +82,9 @@ class AiKeyboardService : InputMethodService(), LifecycleOwner, ViewModelStoreOw
     private lateinit var dictation: DictationController
     private lateinit var online: StateFlow<Boolean>
     private lateinit var fieldPolicy: StateFlow<FieldPolicy>
+    /** The last time we handed a sensitive app over to the user's other keyboard, so choosing us again there sticks. */
+    private var lastHandOverPackage: String? = null
+    private var lastHandOverAt = 0L
     /** Service creation time; cleared once the first keyboard frame has been measured. */
     private var createdAt: Long? = null
 
@@ -157,6 +161,7 @@ class AiKeyboardService : InputMethodService(), LifecycleOwner, ViewModelStoreOw
             onVoiceReshape = dictation::reshape,
             onVoiceDismiss = dictation::dismiss,
             onVoiceSettings = { openSettings("voice") },
+            onSwitchKeyboard = ::switchKeyboard,
             onSuggestion = ::pickSuggestion,
         )
         return ComposeView(this).apply {
@@ -196,6 +201,7 @@ class AiKeyboardService : InputMethodService(), LifecycleOwner, ViewModelStoreOw
         if (!restarting) runner.cancel()
         unlocked.value = DeviceState.isUserUnlocked(this)
         editor.value = Editor(info.inputType, info.imeOptions, info.packageName)
+        maybeHandOver(info)
         suggestionsAllowed = suggestionsAllowedIn(info)
         refreshSuggestions()
         updateAutoShift(info)
@@ -272,6 +278,34 @@ class AiKeyboardService : InputMethodService(), LifecycleOwner, ViewModelStoreOw
                 .putExtra(SettingsActivity.EXTRA_REQUEST_MIC, requestMic),
         )
         requestHideSelf(0)
+    }
+
+    /**
+     * Banking and password-manager apps (and any password field) are better served by the phone's own keyboard:
+     * hand over to the keyboard used before this one. If the user picks Typosaurus again in the same app within
+     * two minutes, that choice is respected and we stay.
+     */
+    private fun maybeHandOver(info: EditorInfo) {
+        scope.launch {
+            graph.settings.awaitLoaded()
+            val cfg = graph.settings.settings.value
+            if (!cfg.handOverInSensitiveApps) return@launch
+            val policy = FieldPolicy.evaluate(info.inputType, info.imeOptions, info.packageName, cfg.blockedPackages, unlocked.value)
+            if (!FieldPolicy.wantsSystemKeyboard(policy)) return@launch
+            val pkg = info.packageName
+            val now = SystemClock.elapsedRealtime()
+            if (lastHandOverPackage == pkg && now - lastHandOverAt < 120_000) return@launch
+            // Needs another keyboard to have been in use before this one; otherwise it simply returns false.
+            if (switchToPreviousInputMethod()) {
+                lastHandOverPackage = pkg
+                lastHandOverAt = now
+            }
+        }
+    }
+
+    /** The keyboard button shown where AI is off: back to the previous keyboard, or the system picker. */
+    private fun switchKeyboard() {
+        if (!switchToPreviousInputMethod()) getSystemService(InputMethodManager::class.java)?.showInputMethodPicker()
     }
 
     /** A keyboard can't show the permission dialog itself, so the first tap sends the user to Settings. */

@@ -109,3 +109,32 @@ Provider notes: OpenAI (`gpt-4o-mini-transcribe`, `gpt-4o-transcribe`, `whisper-
 (`whisper-large-v3-turbo`, `whisper-large-v3`) both expose `POST {base}/audio/transcriptions`. Anthropic,
 OpenRouter and Ollama have no such endpoint and are used only for the polish step. Verify model names
 against each provider's docs before a release.
+
+## Follow-ups from first use
+
+### Listening that doesn't stop on its own
+* Android's `SpeechRecognizer` ends a session at the first pause. `VoiceInput` now restarts it through pauses,
+  keeps everything said, and types it all only when the user taps ■. Cancel discards. A fatal error (network,
+  permission) keeps and types what was already heard.
+* AI dictation records continuously. Silence auto-stop is **off by default** (Settings › Voice › "Never");
+  the user can still choose 3 / 5 / 10 s. The safety limit is 10 minutes.
+* The phone recogniser may beep when a session restarts on some devices; AI dictation records in one go and does not.
+
+### Accuracy
+* With no transcription key (for example only an Anthropic key, which has no speech endpoint) Auto uses the phone's
+  recogniser. The panel now says so and links to Settings › Voice.
+* The language setting and the personal dictionary now also guide the phone's recogniser (language, recognition
+  biasing strings on Android 13+, and picking the guess that contains the user's own terms).
+* Best accuracy: Groq `whisper-large-v3` (or OpenAI `gpt-4o-transcribe`), the language set explicitly, names in the dictionary.
+
+### Banking apps and "third-party keyboard" warnings
+Banking apps warn when a non-system keyboard is the active one, because a keyboard can see what is typed. That
+check is the bank's own security control; Typosaurus does not hide or work around it, and should not. The
+right approach is to use the phone's own keyboard in those apps:
+* **Hand-over** (Settings › Privacy › "Use my other keyboard in banking apps and password fields", on by default):
+  in password fields and in blocked apps Typosaurus switches to the previously used keyboard. A starter list of
+  banking/payment apps is blocked by default; add more under Privacy. If the user picks Typosaurus again in the
+  same app within two minutes it stays.
+* A ⌨ button next to the "AI is off" notice switches to the other keyboard (or opens the system picker).
+* Because the warning appears when the app opens, the most reliable setup is to keep the phone's keyboard as the
+  default and pick Typosaurus from the keyboard switcher only where wanted.

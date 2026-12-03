@@ -41,6 +41,8 @@ sealed interface DictationState {
         /** Text is selected: what you say edits it instead of being typed. */
         val editing: Boolean = false,
         val template: VoiceTemplate = VoiceTemplates.clean,
+        /** AI dictation (Whisper) is running; false = the phone's own recogniser. */
+        val ai: Boolean = true,
     ) : DictationState
 
     data class Working(val stage: Stage, val editing: Boolean = false) : DictationState {
@@ -102,6 +104,7 @@ class DictationController(
     private val recorder = AudioRecorder(scope)
     private var phone: VoiceInput? = null
     private var phoneActive = false
+    private var phoneStartedAt = 0L
     private var session: Session? = null
     private var inserted: Inserted? = null
     private var lastAudio: ByteArray? = null
@@ -132,7 +135,7 @@ class DictationController(
                 session = s
                 inserted = null
                 lastAudio = null
-                if (s.ai) startRecording(d, s) else startPhone(s)
+                if (s.ai) startRecording(d, s) else startPhone(d, s)
             } finally {
                 starting = false
             }
@@ -158,7 +161,7 @@ class DictationController(
         val startedAt = SystemClock.elapsedRealtime()
         _state.value = DictationState.Listening(editing = s.editing, template = s.template)
         recorder.start(
-            autoStopMs = d.autoStopMs, maxSeconds = d.maxSeconds,
+            silenceStopMs = d.silenceStopMs, maxSeconds = d.maxRecordingSeconds,
             onLevel = { level ->
                 (_state.value as? DictationState.Listening)?.let {
                     _state.value = it.copy(level = level, elapsedMs = SystemClock.elapsedRealtime() - startedAt)
@@ -210,11 +213,14 @@ class DictationController(
 
     // ---- the phone's own recogniser (no key needed; also used where AI is blocked) ------------------
 
-    private fun startPhone(s: Session) {
+    private fun startPhone(d: DictationSettings, s: Session) {
         val p = phone ?: VoiceInput(context, ::onPhoneText).also { phone = it; mirror(it) }
         phoneActive = true
-        _state.value = DictationState.Listening(editing = s.editing, template = s.template)
-        p.start()
+        phoneStartedAt = SystemClock.elapsedRealtime()
+        _state.value = DictationState.Listening(editing = s.editing, template = s.template, ai = false)
+        // The dictionary doubles as recognition hints, so the phone's recogniser also learns your names.
+        val terms = PersonalDictionary.parse(d.dictionary).map { it.written }
+        p.start(language = d.languageHint, terms = terms)
     }
 
     private fun mirror(p: VoiceInput) {
@@ -224,7 +230,9 @@ class DictationController(
                 val s = session ?: return@collect
                 when (v) {
                     is VoiceInput.State.Listening ->
-                        _state.value = DictationState.Listening(v.partial, v.level, 0, s.editing, s.template)
+                        _state.value = DictationState.Listening(
+                            v.partial, v.level, SystemClock.elapsedRealtime() - phoneStartedAt, s.editing, s.template, ai = false,
+                        )
                     is VoiceInput.State.Error -> { phoneActive = false; _state.value = DictationState.Error(v.message) }
                     VoiceInput.State.Idle -> Unit // the result callback follows
                 }

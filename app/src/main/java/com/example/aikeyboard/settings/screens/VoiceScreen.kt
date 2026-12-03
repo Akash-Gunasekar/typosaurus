@@ -103,7 +103,8 @@ fun VoiceScreen(vm: SettingsViewModel, nav: NavController) {
             Button(onClick = { update { it.copy(sttModel = model.trim()) } }) { Text("Save model") }
         }
         DropdownField("Language you speak", languageLabel(d.language), SttLanguages.map { languageLabel(it) to it }) { l -> update { it.copy(language = l) } }
-        Hint("Auto-detect handles mixed languages. Choosing one is a little faster and more accurate.")
+        Hint("Auto-detect handles mixed languages. Choosing your language is faster and more accurate, and also guides the phone's recogniser.")
+        Hint("For the most accurate words use Groq with whisper-large-v3 (chosen above), speak your language setting, and add names you use to the dictionary below.")
 
         // ---- polish ------------------------------------------------------------------------------------------
         HorizontalDivider()
@@ -129,16 +130,16 @@ fun VoiceScreen(vm: SettingsViewModel, nav: NavController) {
         HorizontalDivider()
         SectionTitle("Recording")
         SwitchRow("Quiet-voice boost", "Lifts soft or whispered speech so it is recognised.", d.quietBoost) { v -> update { it.copy(quietBoost = v) } }
-        Hint("Stop automatically after silence")
+        Hint("Listening continues through pauses until you tap ■ to insert or Cancel to discard. If you want it to finish by itself, choose how long a silence ends it:")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(0 to "Off", 1500 to "1.5 s", 2000 to "2 s", 3000 to "3 s").forEach { (ms, label) ->
-                FilterChip(selected = d.autoStopMs == ms, onClick = { update { it.copy(autoStopMs = ms) } }, label = { Text(label) })
+            listOf(0 to "Never", 3000 to "3 s", 5000 to "5 s", 10000 to "10 s").forEach { (ms, label) ->
+                FilterChip(selected = d.silenceStopMs == ms, onClick = { update { it.copy(silenceStopMs = ms) } }, label = { Text(label) })
             }
         }
         Hint("Longest recording")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(60 to "1 min", 180 to "3 min", 300 to "5 min").forEach { (s, label) ->
-                FilterChip(selected = d.maxSeconds == s, onClick = { update { it.copy(maxSeconds = s) } }, label = { Text(label) })
+            listOf(180 to "3 min", 300 to "5 min", 600 to "10 min").forEach { (s, label) ->
+                FilterChip(selected = d.maxRecordingSeconds == s, onClick = { update { it.copy(maxRecordingSeconds = s) } }, label = { Text(label) })
             }
         }
         SwitchRow("Voice edits", "With text selected, say what to change (“make it shorter”, “fix the grammar”) instead of typing over it.", d.commandMode) { v -> update { it.copy(commandMode = v) } }

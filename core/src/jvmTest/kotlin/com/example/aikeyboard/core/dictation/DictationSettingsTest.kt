@@ -17,6 +17,12 @@ class DictationSettingsTest {
         assertEquals(DictationSettings(), cfg.dictation)
     }
 
+    @Test fun listeningNeverStopsOnItsOwnByDefault() {
+        val d = DictationSettings()
+        assertEquals(0, d.silenceStopMs) // only ■ or Cancel ends a recording
+        assertEquals(600, d.maxRecordingSeconds)
+    }
+
     @Test fun roundTrips() {
         val d = DictationSettings(
             engine = DictationSettings.Engine.Ai, sttProviderId = "openai", language = "ta",
