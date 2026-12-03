@@ -38,7 +38,7 @@ after a double tap, stays open while you carry on speaking hands-free:
   (rising and growing a little, one after another) while you speak; when the text is typed it appears word by word
   and **bubbles rise** from the pill.
 
-![Typing animation](../docs/screenshots/desktop-animation-typed.gif)
+![Animation: typing and learning](../docs/screenshots/desktop-animation.gif)
 
 ## Learning from your corrections
 
@@ -46,8 +46,6 @@ If the recogniser writes "cloud" when you said "Claude", fix the word in the tex
 editing, the pill says **Learning your correction**, then **Added to dictionary: cloud → Claude** with an **Undo**
 button, and from then on "cloud" becomes "Claude" (and "Claude" is also passed to the speech model as a spelling
 hint). Words you add yourself in Settings › Dictionary work the same way.
-
-![Learning animation](../docs/screenshots/desktop-animation-learned.gif)
 
 How it works, and what it will and won't do:
 
@@ -64,8 +62,6 @@ How it works, and what it will and won't do:
 * The rule applies to every future dictation, so "cloud → Claude" would also change a genuine "cloud". Use **Undo**
   in the pop-up, or remove the entry in Settings › Dictionary, if that is not what you want.
 
-![Dictionary](../docs/screenshots/desktop-settings-dictionary.png)
-
 ## Colours and font
 
 The default look is the **Android keyboard's light theme**: cream background, white cards, charcoal text and a slate-blue
@@ -80,8 +76,6 @@ colours exactly, except that its light accent is one step deeper than the keyboa
 
 The desktop app's font is **DM Sans** (SIL Open Font License, bundled in `src/main/resources/fonts` with its licence),
 so it looks the same on every computer. The Android keyboard keeps its own font (Inter) and theme.
-
-![Desktop settings](../docs/screenshots/desktop-settings.png)
 
 ## Hotkeys (change them in Settings › Hotkeys & modes)
 
