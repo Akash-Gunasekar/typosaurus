@@ -42,7 +42,7 @@ compose.desktop {
         // Menu-bar app: no Dock icon while running from Gradle either.
         jvmArgs += listOf("-Dapple.awt.UIElement=true")
         nativeDistributions {
-            targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
+            targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Exe, TargetFormat.Deb)
             packageName = "Typosaurus Voice"
             packageVersion = "1.0.0"
             description = "Hold a hotkey and speak: Typosaurus types polished text into any app."
