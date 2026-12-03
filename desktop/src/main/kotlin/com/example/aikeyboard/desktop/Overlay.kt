@@ -8,6 +8,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,8 +39,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -71,29 +72,12 @@ import kotlinx.coroutines.delay
 import java.awt.GraphicsEnvironment
 import java.awt.Toolkit
 
-object OverlayColors {
-    val surface = Color(0xF2161616)
-    val card = Color(0xF21E1E1E)
-    val text = Color(0xFFEDEDED)
-    val muted = Color(0xFF9A9A9A)
-    val accent = Color(0xFF00E676)
-    val busy = Color(0xFFFFC857)
-    val error = Color(0xFFFF6B6B)
-}
-
 class OverlayActions(
     val onStop: () -> Unit = {},
     val onCancel: () -> Unit = {},
     val onStyle: (DictationStyle?) -> Unit = {},
     val onTemplate: (VoiceTemplate) -> Unit = {},
     val onOpenSettings: () -> Unit = {},
-)
-
-private val OverlayScheme = darkColorScheme(
-    primary = OverlayColors.accent, onPrimary = Color.Black,
-    surface = OverlayColors.card, onSurface = OverlayColors.text,
-    secondaryContainer = Color(0xFF1F4D36), onSecondaryContainer = OverlayColors.text,
-    outline = Color(0xFF3A3A3A),
 )
 
 /** Compact pill widths per phase; the window is only as wide as it needs to be so it blocks as little as possible. */
@@ -114,7 +98,7 @@ fun overlaySize(ui: OverlayUi, expanded: Boolean): DpSize =
 /** The overlay window: bottom-centre of the main screen, always on top, never taking keyboard focus. */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun OverlayWindow(ui: OverlayUi, bottomMargin: Int, actions: OverlayActions) {
+fun OverlayWindow(ui: OverlayUi, bottomMargin: Int, actions: OverlayActions, theme: OverlayTheme) {
     var hovered by remember { mutableStateOf(false) }
     var expanded by remember { mutableStateOf(false) }
     LaunchedEffect(hovered) {
@@ -148,7 +132,7 @@ fun OverlayWindow(ui: OverlayUi, bottomMargin: Int, actions: OverlayActions) {
                 .onPointerEvent(PointerEventType.Enter) { hovered = true }
                 .onPointerEvent(PointerEventType.Exit) { hovered = false },
         ) {
-            OverlayContent(ui, expanded, actions)
+            OverlayContent(ui, expanded, actions, theme)
         }
     }
 }
@@ -167,8 +151,9 @@ private fun screenBounds(): ScreenBounds = runCatching {
 }.getOrDefault(ScreenBounds(0f, 0f, 1440f, 900f))
 
 @Composable
-fun OverlayContent(ui: OverlayUi, expanded: Boolean, actions: OverlayActions) {
-    MaterialTheme(colorScheme = OverlayScheme) {
+fun OverlayContent(ui: OverlayUi, expanded: Boolean, actions: OverlayActions, theme: OverlayTheme) {
+    CompositionLocalProvider(LocalOverlay provides theme) {
+      MaterialTheme(colorScheme = theme.colorScheme) {
         Column(
             Modifier.fillMaxSize(),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -180,6 +165,7 @@ fun OverlayContent(ui: OverlayUi, expanded: Boolean, actions: OverlayActions) {
             }
             Pill(ui, actions)
         }
+      }
     }
 }
 
@@ -187,8 +173,9 @@ fun OverlayContent(ui: OverlayUi, expanded: Boolean, actions: OverlayActions) {
 
 @Composable
 private fun Pill(ui: OverlayUi, actions: OverlayActions) {
+    val t = LocalOverlay.current
     Row(
-        Modifier.width(pillWidth(ui)).height(44.dp).clip(RoundedCornerShape(22.dp)).background(OverlayColors.surface)
+        Modifier.width(pillWidth(ui)).height(44.dp).clip(RoundedCornerShape(22.dp)).background(t.surface).border(1.dp, t.border, RoundedCornerShape(22.dp))
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
@@ -198,25 +185,25 @@ private fun Pill(ui: OverlayUi, actions: OverlayActions) {
                 Waveform(ui.levels, Modifier.weight(1f).height(26.dp))
                 if (ui.locked) {
                     Spacer(Modifier.width(8.dp))
-                    Icon(Icons.Default.Lock, "Hands-free", Modifier.size(14.dp), tint = OverlayColors.muted)
+                    Icon(Icons.Default.Lock, "Hands-free", Modifier.size(14.dp), tint = t.muted)
                 }
             }
             Phase.Transcribing, Phase.Polishing -> {
-                Dots(OverlayColors.busy)
+                Dots(t.busy)
                 Spacer(Modifier.width(10.dp))
-                Text(if (ui.phase == Phase.Transcribing) "Transcribing" else "Polishing", color = OverlayColors.text, fontSize = 13.sp)
+                Text(if (ui.phase == Phase.Transcribing) "Transcribing" else "Polishing", color = t.text, fontSize = 13.sp)
             }
             Phase.Done -> {
-                Icon(Icons.Default.Check, null, Modifier.size(16.dp), tint = OverlayColors.accent)
+                Icon(Icons.Default.Check, null, Modifier.size(16.dp), tint = t.accent)
                 Spacer(Modifier.width(8.dp))
-                Text("Typed · ⌘Z undoes it", color = OverlayColors.text, fontSize = 12.sp, maxLines = 1)
+                Text("Typed · ⌘Z undoes it", color = t.text, fontSize = 12.sp, maxLines = 1)
             }
             Phase.Error -> {
-                Icon(Icons.Default.ErrorOutline, null, Modifier.size(16.dp), tint = OverlayColors.error)
+                Icon(Icons.Default.ErrorOutline, null, Modifier.size(16.dp), tint = t.error)
                 Spacer(Modifier.width(8.dp))
                 Text(
                     ui.message.orEmpty(), Modifier.weight(1f).then(if (ui.openSettings) Modifier.clickable(onClick = actions.onOpenSettings) else Modifier),
-                    color = OverlayColors.text, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    color = t.text, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
             Phase.Idle -> Unit
@@ -227,6 +214,7 @@ private fun Pill(ui: OverlayUi, actions: OverlayActions) {
 /** Scrolling loudness bars, newest on the right. */
 @Composable
 fun Waveform(levels: List<Float>, modifier: Modifier = Modifier, bars: Int = 30) {
+    val t = LocalOverlay.current
     Canvas(modifier) {
         val barWidth = 3.dp.toPx()
         val gap = (size.width - bars * barWidth) / (bars - 1).coerceAtLeast(1)
@@ -236,7 +224,7 @@ fun Waveform(levels: List<Float>, modifier: Modifier = Modifier, bars: Int = 30)
             val h = minH + (size.height - minH) * level.coerceIn(0f, 1f)
             val age = (i + 1f) / bars // older bars fade out toward the left
             drawRoundRect(
-                color = OverlayColors.accent.copy(alpha = 0.25f + 0.75f * age),
+                color = t.accent.copy(alpha = 0.25f + 0.75f * age),
                 topLeft = Offset(i * (barWidth + gap), (size.height - h) / 2f),
                 size = Size(barWidth, h),
                 cornerRadius = CornerRadius(barWidth / 2f),
@@ -265,15 +253,16 @@ private fun Dots(color: Color) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DetailCard(ui: OverlayUi, actions: OverlayActions, modifier: Modifier = Modifier) {
+    val t = LocalOverlay.current
     Column(
-        modifier.width(ExpandedSize.width).clip(RoundedCornerShape(18.dp)).background(OverlayColors.card).padding(14.dp),
+        modifier.width(ExpandedSize.width).clip(RoundedCornerShape(18.dp)).background(t.card).border(1.dp, t.border, RoundedCornerShape(18.dp)).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(ui.mode?.name ?: "Typosaurus", color = OverlayColors.accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text(ui.mode?.name ?: "Typosaurus", color = t.accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             Text(
                 "  ·  ${if (ui.category == AppCategory.Other && ui.phase == Phase.Listening) "style follows the app" else ui.category.label}",
-                color = OverlayColors.muted, fontSize = 12.sp,
+                color = t.muted, fontSize = 12.sp,
             )
             Spacer(Modifier.weight(1f))
             val hint = when {
@@ -281,7 +270,7 @@ private fun DetailCard(ui: OverlayUi, actions: OverlayActions, modifier: Modifie
                 ui.locked -> "Hands-free · press the hotkey again to finish"
                 else -> "Release the hotkey to finish"
             }
-            Text(hint, color = OverlayColors.muted, fontSize = 11.sp)
+            Text(hint, color = t.muted, fontSize = 11.sp)
         }
 
         // What has been heard so far; the newest words stay in view.
@@ -294,11 +283,11 @@ private fun DetailCard(ui: OverlayUi, actions: OverlayActions, modifier: Modifie
         LaunchedEffect(shown) { scroll.animateScrollTo(scroll.maxValue) }
         Box(
             Modifier.fillMaxWidth().heightIn(min = 76.dp, max = 112.dp).clip(RoundedCornerShape(12.dp))
-                .background(Color(0xFF111111)).padding(10.dp).verticalScroll(scroll),
+                .background(t.well).padding(10.dp).verticalScroll(scroll),
         ) {
             Text(
                 shown.ifEmpty { if (ui.phase == Phase.Listening) "Listening… start speaking" else "" },
-                color = if (shown.isEmpty()) OverlayColors.muted else OverlayColors.text,
+                color = if (shown.isEmpty()) t.muted else t.text,
                 fontSize = 14.sp, lineHeight = 20.sp,
             )
         }
@@ -323,8 +312,8 @@ private fun DetailCard(ui: OverlayUi, actions: OverlayActions, modifier: Modifie
                     Icon(Icons.Default.Close, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("Cancel")
                 }
                 TextButton(onClick = actions.onStop) {
-                    Icon(Icons.Default.Check, null, Modifier.size(16.dp), tint = OverlayColors.accent)
-                    Spacer(Modifier.width(4.dp)); Text("Insert", color = OverlayColors.accent)
+                    Icon(Icons.Default.Check, null, Modifier.size(16.dp), tint = t.accent)
+                    Spacer(Modifier.width(4.dp)); Text("Insert", color = t.accent)
                 }
             }
         }
@@ -334,8 +323,9 @@ private fun DetailCard(ui: OverlayUi, actions: OverlayActions, modifier: Modifie
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ChipGroup(label: String, content: @Composable () -> Unit) {
+    val t = LocalOverlay.current
     Row(verticalAlignment = Alignment.Top) {
-        Text(label, Modifier.width(52.dp).padding(top = 8.dp), color = OverlayColors.muted, fontSize = 11.sp)
+        Text(label, Modifier.width(52.dp).padding(top = 8.dp), color = t.muted, fontSize = 11.sp)
         FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             content()
         }
@@ -344,13 +334,14 @@ private fun ChipGroup(label: String, content: @Composable () -> Unit) {
 
 @Composable
 private fun ToneChip(text: String, selected: Boolean, onClick: () -> Unit) {
+    val t = LocalOverlay.current
     FilterChip(
         selected = selected, onClick = onClick,
         label = { Text(text, fontSize = 11.sp, maxLines = 1) },
         modifier = Modifier.height(28.dp),
         colors = FilterChipDefaults.filterChipColors(
-            containerColor = Color.Transparent, labelColor = OverlayColors.muted,
-            selectedContainerColor = Color(0xFF1F4D36), selectedLabelColor = OverlayColors.text,
+            containerColor = Color.Transparent, labelColor = t.muted,
+            selectedContainerColor = t.selected, selectedLabelColor = t.text,
         ),
     )
 }

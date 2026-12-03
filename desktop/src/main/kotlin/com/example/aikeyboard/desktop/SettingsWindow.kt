@@ -30,8 +30,8 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.rememberWindowState
+import com.example.aikeyboard.core.action.AppSettings
 import com.example.aikeyboard.core.action.LanguageNames
 import com.example.aikeyboard.core.dictation.DictationSettings
 import com.example.aikeyboard.core.dictation.DictationStyle
@@ -54,12 +55,6 @@ import com.example.aikeyboard.core.dictation.Snippet
 import com.example.aikeyboard.core.dictation.VoiceTemplates
 import com.example.aikeyboard.core.provider.ProviderCatalog
 import kotlinx.coroutines.launch
-
-private val SettingsScheme = darkColorScheme(
-    primary = Color(0xFF00E676), onPrimary = Color.Black, background = Color(0xFF151515),
-    surface = Color(0xFF151515), onSurface = Color(0xFFEDEDED),
-    surfaceVariant = Color(0xFF242424), secondaryContainer = Color(0xFF1F4D36),
-)
 
 private val SttLanguages = listOf(
     "auto", "en", "ta", "hi", "te", "ml", "kn", "mr", "bn", "gu", "pa", "ur", "es", "fr", "de", "it", "pt",
@@ -79,10 +74,12 @@ fun SettingsWindow(
     store: ConfigStore,
     keys: KeyStore,
     hotkeyStatus: String?,
+    theme: OverlayTheme,
     onClose: () -> Unit,
 ) {
     Window(onCloseRequest = onClose, title = "Typosaurus Voice — Settings", state = rememberWindowState(size = DpSize(760.dp, 760.dp))) {
-        MaterialTheme(colorScheme = SettingsScheme) {
+      CompositionLocalProvider(LocalOverlay provides theme) {
+        MaterialTheme(colorScheme = theme.colorScheme) {
             Surface(Modifier.fillMaxSize()) {
                 var tab by remember { mutableStateOf(0) }
                 Column(Modifier.fillMaxSize()) {
@@ -101,6 +98,7 @@ fun SettingsWindow(
                 }
             }
         }
+      }
     }
 }
 
@@ -108,7 +106,9 @@ fun SettingsWindow(
 private fun Title(text: String) = Text(text, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
 
 @Composable
-private fun Hint(text: String) = Text(text, style = MaterialTheme.typography.bodySmall, color = OverlayColors.muted)
+private fun Hint(text: String) {
+    Text(text, style = MaterialTheme.typography.bodySmall, color = LocalOverlay.current.muted)
+}
 
 @Composable
 private fun <T> Dropdown(label: String, current: String, options: List<Pair<String, T>>, onPick: (T) -> Unit) {
@@ -155,6 +155,19 @@ private fun GeneralTab(store: ConfigStore, keys: KeyStore, hotkeyStatus: String?
     val d = app.dictation
     fun dictation(change: (DictationSettings) -> DictationSettings) = store.updateApp { it.copy(dictation = change(it.dictation)) }
 
+    Title("Appearance")
+    Hint("Pick a palette; every one has a dark and a light version (shown left and right). It applies to the overlay and this window.")
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        AppSettings.Theme.entries.forEach { mode ->
+            FilterChip(
+                selected = app.theme == mode, onClick = { store.updateApp { it.copy(theme = mode) } },
+                label = { Text(if (mode == AppSettings.Theme.System) "System" else mode.name) },
+            )
+        }
+    }
+    PaletteGrid(app.palette, { id -> store.updateApp { it.copy(palette = id) } })
+
+    HorizontalDivider()
     Title("Privacy")
     Row(verticalAlignment = Alignment.Top) {
         Checkbox(app.consentGiven, { v -> store.updateApp { it.copy(consentGiven = v) } })
@@ -225,6 +238,7 @@ private fun GeneralTab(store: ConfigStore, keys: KeyStore, hotkeyStatus: String?
 
 @Composable
 private fun ModesTab(store: ConfigStore) {
+    val t = LocalOverlay.current
     val cfg by store.config.collectAsState()
     Title("Hotkeys")
     Hint("Hold the keys of a mode and speak; let go to type. A quick tap keeps listening hands-free until you press them again. Add a key while holding to switch to a bigger mode (hold ⌃⌥, then add ⇧ for Formal). While listening, hover the pill to change the tone or format for just that dictation.")
@@ -246,7 +260,7 @@ private fun ModesTab(store: ConfigStore) {
                         Text(key.symbol, Modifier.padding(end = 10.dp))
                     }
                 }
-                if (mode.id in duplicates) Text("Another mode uses the same keys.", color = OverlayColors.error, style = MaterialTheme.typography.bodySmall)
+                if (mode.id in duplicates) Text("Another mode uses the same keys.", color = t.error, style = MaterialTheme.typography.bodySmall)
                 if (mode.kind == ModeKind.Dictate) {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Box(Modifier.weight(1f)) {

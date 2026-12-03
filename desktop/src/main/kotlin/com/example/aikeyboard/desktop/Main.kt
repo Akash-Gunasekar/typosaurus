@@ -1,5 +1,6 @@
 package com.example.aikeyboard.desktop
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -101,6 +102,8 @@ fun main() {
         val ui by session.ui.collectAsState()
         val cfg by store.config.collectAsState()
         val status by hotkeyStatus.collectAsState()
+        val systemDark = isSystemInDarkTheme()
+        val theme = remember(cfg.app.theme, cfg.app.palette, systemDark) { overlayTheme(cfg.app, systemDark) }
         // First run: open the settings so the privacy notice and a key can be set.
         var settingsOpen by remember { mutableStateOf(!cfg.app.consentGiven) }
         LaunchedEffect(Unit) { hotkeyStatus.value = hotkeys.start() }
@@ -132,7 +135,8 @@ fun main() {
                 onTemplate = session::setTemplate,
                 onOpenSettings = { settingsOpen = true },
             ),
+            theme,
         )
-        if (settingsOpen) SettingsWindow(store, keys, status) { settingsOpen = false }
+        if (settingsOpen) SettingsWindow(store, keys, status, theme) { settingsOpen = false }
     }
 }

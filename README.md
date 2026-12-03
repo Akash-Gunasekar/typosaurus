@@ -24,23 +24,41 @@ https://github.com/user-attachments/assets/b457e95f-9d35-4b12-b5b9-c597341e4275
 
 ## Screenshots
 
-<table>
-  <tr>
-    <td align="center"><img src="docs/screenshots/keyboard.png" width="180" alt="Keyboard with the AI toolbar"><br><sub>Keyboard with one-tap AI buttons</sub></td>
-    <td align="center"><img src="docs/screenshots/menu.png" width="180" alt="All AI shortcuts"><br><sub>⋯ every shortcut</sub></td>
-    <td align="center"><img src="docs/screenshots/emoji.png" width="180" alt="Emoji panel"><br><sub>Emoji panel</sub></td>
-  </tr>
-  <tr>
-    <td align="center"><img src="docs/screenshots/home.png" width="180" alt="Home screen"><br><sub>Home</sub></td>
-    <td align="center"><img src="docs/screenshots/providers.png" width="180" alt="AI providers"><br><sub>Bring your own key: 5 providers + custom</sub></td>
-    <td align="center"><img src="docs/screenshots/shortcuts.png" width="180" alt="Shortcuts"><br><sub>Shortcuts: reorder, toggle, add your own</sub></td>
-  </tr>
-  <tr>
-    <td align="center"><img src="docs/screenshots/keyboard-toolbar-voice.png" width="180" alt="Toolbar, voice typing and theme settings"><br><sub>Toolbar buttons, 🎤 voice typing, theme</sub></td>
-    <td align="center"><img src="docs/screenshots/keyboard-look-sound.png" width="180" alt="Accent, sound, haptics and key size"><br><sub>Accent, haptics, sound, key height</sub></td>
-    <td align="center"><img src="docs/screenshots/voice.png" width="180" alt="Voice typing"><br><sub>🎤 Voice typing</sub></td>
-  </tr>
-</table>
+### Android keyboard
+
+| | |
+|---|---|
+| <img src="docs/screenshots/keyboard.png" width="150" alt="Keyboard with the AI toolbar"> | **Keyboard**: the AI toolbar (✨ Fix, ↔ Rephrase, 📝 Detail, emoji, clipboard, ⋯, 🎤) sits right above the keys. |
+| <img src="docs/screenshots/menu.png" width="150" alt="All AI shortcuts"> | **All shortcuts**: ⋯ opens every AI shortcut as a tile (Fix, Rephrase, Detail, Shorten, Tone, Translate, Reply, Ask). |
+| <img src="docs/screenshots/emoji.png" width="150" alt="Emoji panel"> | **Emoji panel**: recents and categories, without leaving the keyboard. |
+| <img src="docs/screenshots/voice.png" width="150" alt="Voice typing panel"> | **Voice typing**: tap 🎤 to listen; ■ inserts what you said and Cancel throws it away (the panel now also offers templates and shows which engine is listening). |
+| <img src="docs/screenshots/home.png" width="150" alt="Home screen"> | **Home**: setup status at the top, then tiles for Providers, Shortcuts, Keyboard, Triggers, Defaults, Privacy and Diagnostics, and a "Try it" box. |
+| <img src="docs/screenshots/providers.png" width="150" alt="AI providers"> | **Providers**: bring your own key for OpenAI, Anthropic, Groq, OpenRouter, Ollama Cloud or any custom endpoint. |
+| <img src="docs/screenshots/shortcuts.png" width="150" alt="Shortcuts"> | **Shortcuts**: reorder, switch off, or add your own prompts, and import or export them as JSON. |
+| <img src="docs/screenshots/keyboard-toolbar-voice.png" width="150" alt="Toolbar, voice typing and theme settings"> | **Keyboard settings**: choose the toolbar buttons (emoji, clipboard, voice typing), the theme and the microphone permission. |
+| <img src="docs/screenshots/keyboard-look-sound.png" width="150" alt="Accent, sound, haptics and key size"> | **Look and feel**: accent colour, number row, haptics, key sound and key height. |
+
+### Desktop: Typosaurus Voice
+
+<p align="center"><img src="docs/screenshots/desktop-hover-card.png" width="520" alt="Desktop overlay: waveform pill with the hover card"></p>
+
+**Hover card**: hold ⌃⌥ and talk; a pill with a live waveform appears, and hovering it shows the words heard so far with tone and format choices.
+
+<p align="center"><img src="docs/screenshots/desktop-hover-card-light.png" width="520" alt="Desktop overlay in a light palette"></p>
+
+**Light mode**: the same overlay in a light palette (Soft Teal); every palette has a dark and a light version.
+
+<p align="center"><img src="docs/screenshots/desktop-pill-states.png" width="760" alt="The pill's states in dark and light"></p>
+
+**Pill states**: listening, hands-free (🔒), transcribing, polishing, typed, and an error that links to Settings, in dark (top) and light (bottom).
+
+<p align="center"><img src="docs/screenshots/desktop-palettes.png" width="760" alt="Nine palettes in dark and light"></p>
+
+**Palettes**: nine colour palettes, each shown in dark (left) and light (right), chosen in Settings.
+
+<p align="center"><img src="docs/screenshots/desktop-settings.png" width="420" alt="Desktop settings with the palette picker"></p>
+
+**Desktop settings**: Appearance (theme and palette), then privacy, hotkeys and permissions, keys and models.
 
 ## What it does
 
@@ -61,7 +79,8 @@ https://github.com/user-attachments/assets/b457e95f-9d35-4b12-b5b9-c597341e4275
 **Typosaurus Voice**: hold ⌃⌥ anywhere, speak, release, and polished text is typed into the focused app. A small
 pill with a live waveform shows while you talk; hover it to see the words so far and switch tone or format
 (notes, email, to-do…) on the fly. Add ⇧ for Formal, ⌘ to edit selected text by voice. Same engine and keys as the
-keyboard. See [desktop/](desktop/README.md).
+keyboard. Pick one of nine colour palettes (each with a dark and a light version) in its Settings; the Android
+keyboard keeps its own theme. See [desktop/](desktop/README.md).
 
 ## Install (Android)
 
@@ -97,6 +116,26 @@ The app stores keys in a shared Keychain group and settings in an App Group, in 
 
 iOS keyboards can't use the microphone or read other apps' text beyond the current field, so voice typing and
 clipboard history are Android-only; iOS has the toolbar, all AI shortcuts, inline triggers, preview, Accept and Undo.
+
+## Repository layout
+
+```
+typosaurus/
+├── app/            Android keyboard and settings app (Jetpack Compose)
+├── core/           Shared Kotlin (JVM + iOS): providers, ActionRunner, dictation pipeline, colour palettes
+│   └── src/        commonMain · jvmMain (OkHttp) · iosMain (Darwin) · jvmTest
+├── data/           Android storage: settings, Keystore-encrypted API keys, model cache, local metrics
+├── desktop/        Typosaurus Voice for Mac / Windows / Linux (Compose Desktop)
+├── ios/            SwiftUI app + keyboard extension (Shared · Typosaurus · TyposaurusKeyboard)
+├── branding/       Logo, store icon, GitHub banner, app artwork, Inter font licence
+├── docs/
+│   ├── research-ai-dictation.md    Wispr Flow / Granola research and design notes
+│   └── screenshots/                Images used in this README
+├── downloads/      Install guides for Android and iOS (the APK is published on Releases, not committed)
+├── promo/          Promo video sources (HTML + narration) and the rendered videos
+├── gradle/         Version catalog and wrapper
+└── .github/workflows/ci.yml        Build, test, sign and release
+```
 
 ## How it works
 
@@ -137,6 +176,7 @@ flowchart TB
 | `:core` | Providers (OpenAI-compatible + Anthropic, SSE streaming, retry/fallback), prompt rendering, trigger parser, `ActionRunner` state machine, local metrics, `Assistant` facade for iOS | Kotlin Multiplatform: JVM/Android (OkHttp) and iOS (NSURLSession via Ktor Darwin) |
 | `:data` | DataStore settings, Android Keystore-encrypted API keys, 24 h model cache, local usage metrics | Android |
 | `:app` | Keyboard service, Compose keyboard (toolbar, emoji, clipboard, voice, preview), settings app, `PROCESS_TEXT` "Typosaurus Fix" menu | Android |
+| `desktop/` | Typosaurus Voice: global hotkey, live waveform overlay, settings (Compose Desktop, reuses `:core`) | macOS, Windows, Linux (JVM 17+) |
 | `ios/` | SwiftUI setup app + keyboard extension using `TyposaurusCore` | iOS 16+ |
 
 ## Development

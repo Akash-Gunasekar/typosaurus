@@ -2,6 +2,7 @@ package com.example.aikeyboard.core.action
 
 import com.example.aikeyboard.core.dictation.DictationSettings
 import com.example.aikeyboard.core.provider.ModelQuirks
+import com.example.aikeyboard.core.theme.Palettes
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -29,6 +30,8 @@ data class AppSettings(
     /** "providerId:model" -> parameter quirks. */
     val modelQuirks: Map<String, ModelQuirks> = emptyMap(),
 
+    /** The desktop app's colour palette (id from [Palettes]), in light and dark. The Android keyboard keeps its own theme. */
+    val palette: String = Palettes.DEFAULT_ID,
     val theme: Theme = Theme.System,
     /** Accent in dark mode (light mode always uses slate blue). */
     val accentColor: Long = NEON_TEAL,

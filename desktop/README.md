@@ -11,6 +11,16 @@ A small pill appears at the bottom of the screen while you talk. Its waveform sc
 **Format** (Dictation / Notes / Meeting notes / To-do / Email / Message / Summary) for this dictation only, and
 **Cancel** or **Insert**.
 
+## Colours
+
+Settings › General › **Appearance** has nine palettes (Neon Teal, Deep Emerald, Midnight Indigo, Ocean Cyan,
+Graphite & Amber, Violet Slate, Coral on Charcoal, Soft Teal, Classic Blue). Every palette has a **dark** and a
+**light** version, and **System / Light / Dark** chooses between them (System follows the computer). Contrast is
+checked by tests, so text, the accent and buttons stay readable in both modes. The palettes live in `core/` and
+apply to the overlay and the settings window; the Android keyboard keeps its own theme.
+
+![Desktop settings](../docs/screenshots/desktop-settings.png)
+
 ## Hotkeys (change them in Settings › Hotkeys & modes)
 
 | Keys | What it does |
