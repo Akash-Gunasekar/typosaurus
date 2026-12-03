@@ -46,7 +46,7 @@ https://github.com/user-attachments/assets/b457e95f-9d35-4b12-b5b9-c597341e4275
 
 <p align="center"><img src="docs/screenshots/desktop-hover-card-dark.png" width="520" alt="Desktop overlay in dark mode"></p>
 
-**Dark mode**: the same overlay in dark; every palette has a dark and a light version, and light is the default.
+**Dark mode**: the same overlay in dark; light is the default.
 
 <p align="center"><img src="docs/screenshots/desktop-dialog.png" width="760" alt="The dialog opened with a double tap"></p>
 
@@ -56,33 +56,13 @@ https://github.com/user-attachments/assets/b457e95f-9d35-4b12-b5b9-c597341e4275
 
 **Pill states**: listening, hands-free (🔒), transcribing, polishing, typed, and an error that links to Settings, in light (top, the default) and dark (bottom).
 
-<p align="center"><img src="docs/screenshots/desktop-palettes.png" width="760" alt="Nine palettes in dark and light"></p>
+<p align="center"><img src="docs/screenshots/desktop-animation.gif" width="560" alt="Animation: words pop in as you speak, the text is typed with bubbles, and a corrected word is learned"></p>
 
-**Palettes**: ten colour palettes (the first is the default, the Android keyboard's look), each shown in dark (left) and light (right), chosen in Settings.
-
-<p align="center"><img src="docs/screenshots/desktop-settings.png" width="420" alt="Desktop settings with the palette picker"></p>
-
-**Desktop settings**: Appearance (Light is the default; System and Dark are one tap away; ten palettes), then privacy, hotkeys and permissions, keys and models.
-
-<p align="center"><img src="docs/screenshots/desktop-animation-typed.gif" width="460" alt="Animation: words pop in while you speak, then the text is typed with bubbles"></p>
-
-**Typing animation**: words pop in one by one as you speak, and when the text is typed it lands with bubbles rising from the pill.
-
-<p align="center"><img src="docs/screenshots/desktop-animation-learned.gif" width="520" alt="Animation: learning a correction"></p>
-
-**Learning animation**: fix a word after it was typed and the pill says "Learning your correction", then "Added to dictionary" with bubbles and an Undo button.
+**Animation**: words pop in one by one as you speak, the text lands with bubbles rising from the pill, and when you fix a word afterwards (cloud → Claude) the pill says "Learning your correction", then "Added to dictionary" with an Undo button.
 
 <p align="center"><img src="docs/screenshots/desktop-learned.png" width="460" alt="The learning pop-up in dark and light"></p>
 
 **Learns from your fixes**: change "cloud" to "Claude" after it was typed and `cloud → Claude` is added to your dictionary (dark above, light below).
-
-<p align="center"><img src="docs/screenshots/desktop-settings-sounds.png" width="420" alt="Sounds and learning settings"></p>
-
-**Sounds and learning**: switch the sounds (start, stop, typed, learned, error) and learning from corrections on or off.
-
-<p align="center"><img src="docs/screenshots/desktop-settings-dictionary.png" width="420" alt="Dictionary settings"></p>
-
-**Dictionary**: learned and hand-added words, each removable, with a form to add your own "heard as" spelling.
 
 ## What it does
 
