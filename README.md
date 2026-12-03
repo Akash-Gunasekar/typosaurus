@@ -56,6 +56,13 @@ https://github.com/user-attachments/assets/b457e95f-9d35-4b12-b5b9-c597341e4275
 | 🔒 **Private by design** | Text leaves the phone only when you tap an action, straight to *your* provider over HTTPS. Never from password, PIN or incognito fields, or apps you block. No Typosaurus server, no logs |
 | 🪶 **Small and fast** | 3.3 MB release APK, opens in ~0.4 s; Inter typeface bundled as a 100 KB variable font |
 
+## Desktop (Mac, Windows, Linux)
+
+**Typosaurus Voice**: hold ⌃⌥ anywhere, speak, release, and polished text is typed into the focused app. A small
+pill with a live waveform shows while you talk; hover it to see the words so far and switch tone or format
+(notes, email, to-do…) on the fly. Add ⇧ for Formal, ⌘ to edit selected text by voice. Same engine and keys as the
+keyboard. See [desktop/](desktop/README.md).
+
 ## Install (Android)
 
 **Easiest:** download the signed APK from the [latest release](https://github.com/Akash-Gunasekar/typosaurus/releases/latest) — step-by-step in [downloads/android](downloads/android/).

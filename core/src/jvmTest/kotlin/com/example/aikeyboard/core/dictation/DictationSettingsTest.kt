@@ -53,6 +53,14 @@ class DictationSettingsTest {
         assertEquals(AppCategory.Other, AppCategories.of(null))
     }
 
+    @Test fun macBundleIdsMapToCategories() {
+        assertEquals(AppCategory.Work, AppCategories.ofBundle("com.tinyspeck.slackmacgap"))
+        assertEquals(AppCategory.Email, AppCategories.ofBundle("com.apple.mail"))
+        assertEquals(AppCategory.Chat, AppCategories.ofBundle("com.apple.MobileSMS"))
+        assertEquals(AppCategory.Other, AppCategories.ofBundle("com.apple.dt.Xcode"))
+        assertEquals(AppCategory.Other, AppCategories.ofBundle(null))
+    }
+
     @Test fun promptCarriesRulesStyleCategoryAndDictionaryButNotSnippets() {
         val spec = DictationPrompts.Spec(
             DictationStyle.Casual, AppCategory.Chat, VoiceTemplates.clean,
@@ -63,7 +71,7 @@ class DictationSettingsTest {
             assert(it in sys) { "missing '$it' in prompt:\n$sys" }
         }
         val notes = DictationPrompts.system(DictationPrompts.Spec(DictationStyle.Natural, AppCategory.Other, VoiceTemplates.meeting))
-        assert("Action items" in notes && "Style:" !in notes)
+        assert("Action items" in notes && "Style: ${DictationStyle.Natural.rule}" in notes) // tone applies to every format
     }
 
     @Test fun userMessageWrapsTranscriptAndTruncatesContext() {

@@ -186,6 +186,44 @@ class DictationPipelineTest {
         assertTrue("Dear Sam" in on.requests.single().user)
     }
 
+    @Test fun aHotkeyCanForceTheStyle() = runTest {
+        val llm = FakeLlm(reply("Hello."))
+        pipeline(cfg(), llm).polish("hello", VoiceTemplates.clean, AppCategory.Chat, styleOverride = DictationStyle.Formal)
+        assertTrue("Polished, professional" in llm.requests.single().system) // not the casual style set for chats
+        val raw = FakeLlm(reply("never"))
+        val out = pipeline(cfg(), raw).polish("um hello", VoiceTemplates.clean, AppCategory.Chat, styleOverride = DictationStyle.Raw)
+        assertEquals("Hello", out.text)
+        assertTrue(raw.requests.isEmpty())
+    }
+
+    @Test fun transcribeCarriesThePreviousTextAsContext() = runTest {
+        val stt = FakeTranscriber("next part")
+        pipeline(cfg(DictationSettings(dictionary = listOf("Typosaurus"))), stt = stt).transcribe(ByteArray(2), previousText = "So the first part ended with")
+        assertEquals("Vocabulary: Typosaurus. So the first part ended with", stt.prompt)
+        val noDict = FakeTranscriber()
+        pipeline(cfg(), stt = noDict).transcribe(ByteArray(2), previousText = "Earlier words")
+        assertEquals("Earlier words", noDict.prompt)
+    }
+
+    @Test fun voiceEditAppliesTheSpokenInstructionToTheSelection() = runTest {
+        val llm = FakeLlm(reply("Short."))
+        val out = pipeline(cfg(), llm).voiceEdit("um make it shorter", "This is a very long sentence indeed.")
+        assertEquals("Short.", out.text)
+        assertTrue(out.enhanced)
+        val req = llm.requests.single()
+        assertTrue("Instruction: Make it shorter" in req.user && "This is a very long sentence indeed." in req.user, req.user)
+        assertEquals("dictation_voice_edit", (events.single() as MetricEvent.Request).actionId)
+    }
+
+    @Test fun aFailedVoiceEditLeavesTheSelectionAlone() = runTest {
+        val llm = FakeLlm { flow { throw LlmException(LlmException.Kind.RateLimit, "slow down") } }
+        val out = pipeline(cfg(), llm).voiceEdit("shorter", "keep me")
+        assertEquals("keep me", out.text)
+        assertFalse(out.enhanced)
+        assertTrue(out.note!!.contains("Rate limit"))
+        assertFalse(pipeline(cfg(consent = false), FakeLlm(reply("x"))).voiceEdit("shorter", "keep me").enhanced)
+    }
+
     @Test fun blankTranscriptIsNotSentAnywhere() = runTest {
         val llm = FakeLlm(reply("x"))
         val out = pipeline(cfg(), llm).polish("  um  ", VoiceTemplates.clean, AppCategory.Other)

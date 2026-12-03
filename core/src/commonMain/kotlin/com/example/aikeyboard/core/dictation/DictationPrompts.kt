@@ -26,12 +26,10 @@ object DictationPrompts {
         if (spec.hasPlaceholders) append("- Tokens like [[S1]] are placeholders: copy each one exactly, once, in place.\n")
         val terms = spec.dictionary.map { it.written }.distinct().take(60)
         if (terms.isNotEmpty()) append("- Spell these exactly as written: ${terms.joinToString(", ")}.\n")
-        if (spec.template.isPlain) {
-            if (spec.style.rule.isNotEmpty()) append("Style: ${spec.style.rule}\n")
-        } else {
-            append("Format: ${spec.template.shape}\n")
-            if (spec.template.id == "email" || spec.template.id == "message") append("Style: ${spec.style.rule.ifEmpty { DictationStyle.Natural.rule }}\n")
-        }
+        if (!spec.template.isPlain) append("Format: ${spec.template.shape}\n")
+        // The tone applies to every format (formal meeting notes, casual to-do list...).
+        val tone = spec.style.rule.ifEmpty { if (spec.template.isPlain) "" else DictationStyle.Natural.rule }
+        if (tone.isNotEmpty()) append("Style: $tone\n")
         append("Context: the text is going into ${spec.category.hint}.\n")
         append("Return ONLY the final text.")
     }

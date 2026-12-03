@@ -138,3 +138,22 @@ right approach is to use the phone's own keyboard in those apps:
 * A ⌨ button next to the "AI is off" notice switches to the other keyboard (or opens the system picker).
 * Because the warning appears when the app opens, the most reliable setup is to keep the phone's keyboard as the
   default and pick Typosaurus from the keyboard switcher only where wanted.
+
+## Desktop hotkey app
+
+Wispr Flow and Granola both live on the desktop around a global hotkey and a small floating indicator. The desktop
+app (`desktop/`) brings the same ideas on top of the shared `core/`:
+
+| Idea | In Typosaurus Voice |
+|---|---|
+| Hold to talk, tap to lock hands-free | `ChordTracker`: hold ⌃⌥; a quick tap locks; Esc cancels; accidental chords cancel |
+| Live waveform | A pill at the bottom of the screen; the bars scroll with the voice |
+| Hover to see what was heard | The pill expands into a card with the recognised text, updated at every pause |
+| Different tone or feature per hotkey | Add ⇧ while holding for Formal, ⌘ for voice edit; or hover and pick Tone / Format |
+| Context-aware style | The frontmost app's bundle id picks casual (Messages), formal (Mail), natural (elsewhere) |
+| Edit selected text by voice (Command Mode) | ⌃⌥⌘: copies the selection, applies the spoken instruction, pastes the result |
+| Templates (Granola) | Format chips: Notes, Meeting notes, To-do, Email, Message, Summary |
+
+Live text without a streaming API: `Segmenter` cuts speech at pauses and each piece is transcribed immediately, with
+the previous text passed as context. Short pieces that are one of Whisper's stock hallucinations
+("Thanks for watching!") are dropped. At the end only the last piece is left to wait for.

@@ -28,16 +28,20 @@ object PersonalDictionary {
     }.distinctBy { it.written.lowercase() to it.heard }
 
     /** Short vocabulary sentence for the transcription model's `prompt` field; null when there is nothing to say. */
-    fun transcriptionPrompt(entries: List<DictionaryEntry>, maxChars: Int = 500): String? {
-        if (entries.isEmpty()) return null
-        val sb = StringBuilder("Vocabulary: ")
+    fun transcriptionPrompt(entries: List<DictionaryEntry>, maxChars: Int = 500, previousText: String? = null): String? {
+        val vocabulary = StringBuilder("Vocabulary: ")
         var first = true
+        // With text before it, leave room (about 100 characters) for that context.
+        val vocabularyBudget = if (previousText.isNullOrBlank()) maxChars else maxChars - 100
         for (e in entries.map { it.written }.distinct()) {
             val add = (if (first) "" else ", ") + e
-            if (sb.length + add.length + 1 > maxChars) break
-            sb.append(add); first = false
+            if (vocabulary.length + add.length + 1 > vocabularyBudget) break
+            vocabulary.append(add); first = false
         }
-        return if (first) null else sb.append('.').toString()
+        val vocab = if (first) "" else vocabulary.append('.').toString()
+        // What was said just before continues the sentence: it helps the model with names, casing and punctuation.
+        val context = previousText?.trim()?.takeLast(maxOf(0, minOf(200, maxChars - vocab.length - 1))).orEmpty()
+        return listOf(vocab, context).filter { it.isNotEmpty() }.joinToString(" ").ifEmpty { null }
     }
 
     /**

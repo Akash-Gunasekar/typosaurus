@@ -43,8 +43,11 @@ class DictationPipeline(
 ) {
     private val clock = TimeSource.Monotonic
 
-    /** Raw transcript of [wav] with the personal dictionary's known mis-hearings fixed; "" when nothing was said. */
-    suspend fun transcribe(wav: ByteArray): String {
+    /**
+     * Raw transcript of [wav] with the personal dictionary's known mis-hearings fixed; "" when nothing was said.
+     * [previousText] is what was transcribed just before (a continuing recording), passed as context.
+     */
+    suspend fun transcribe(wav: ByteArray, previousText: String? = null): String {
         val cfg = settings()
         if (!cfg.consentGiven) throw LlmException(LlmException.Kind.Config, "Open the app and accept the privacy notice first")
         val d = cfg.dictation
@@ -54,7 +57,7 @@ class DictationPipeline(
         var failure: LlmException? = null
         try {
             val text = withTimeout(transcribeTimeoutMs) {
-                transcribers(d.sttProviderId, d.sttModel).transcribe(wav, d.languageHint, PersonalDictionary.transcriptionPrompt(entries))
+                transcribers(d.sttProviderId, d.sttModel).transcribe(wav, d.languageHint, PersonalDictionary.transcriptionPrompt(entries, previousText = previousText))
             }
             return PersonalDictionary.applyReplacements(text, entries)
         } catch (e: TimeoutCancellationException) {
@@ -87,6 +90,8 @@ class DictationPipeline(
         template: VoiceTemplate,
         category: AppCategory,
         beforeCursor: String? = null,
+        /** Use this style instead of the one set for [category] (a hotkey that always means "formal"). */
+        styleOverride: DictationStyle? = null,
     ): Polished {
         val cfg = settings()
         val d = cfg.dictation
@@ -95,7 +100,7 @@ class DictationPipeline(
         val protected = Snippets.protect(local, d.snippets)
         fun plain(note: String? = null) = Polished(Snippets.restore(protected.text, protected.slots), enhanced = false, note = note)
 
-        val style = d.styleFor(category)
+        val style = styleOverride ?: d.styleFor(category)
         if (local.isBlank()) return plain()
         // "As spoken" with the plain template is the offline path: nothing leaves the phone.
         if (template.isPlain && (!d.polish || style == DictationStyle.Raw)) return plain()
@@ -153,6 +158,64 @@ class DictationPipeline(
                 MetricEvent.Request(
                     providerId, model, "dictation_polish", null, started.elapsedNow().inWholeMilliseconds,
                     failure?.kind, failure?.httpCode,
+                ),
+            )
+        }
+    }
+
+    /**
+     * Voice edit: apply the spoken [instruction] to [selected]. When the AI could not do it, [Polished.enhanced] is
+     * false and [Polished.text] is the unchanged selection, so callers must not replace the selection then.
+     */
+    suspend fun voiceEdit(instruction: String, selected: String): Polished {
+        val cfg = settings()
+        val d = cfg.dictation
+        val spoken = SpokenText.clean(PersonalDictionary.applyReplacements(instruction, PersonalDictionary.parse(d.dictionary)))
+        if (spoken.isBlank() || selected.isBlank()) return Polished(selected, enhanced = false)
+        if (!cfg.consentGiven) return Polished(selected, enhanced = false, note = "Accept the privacy notice in the app to use voice edits")
+
+        val providerId = d.polishProviderId?.takeIf { it.isNotBlank() } ?: cfg.defaultProviderId
+        val action = DictationActions.voiceEdit
+        val (system, user) = PromptRenderer.render(action, mapOf("text" to selected.take(4000), "arg" to spoken))
+        var via = ""
+        fun requestFor(id: String): ChatRequest {
+            val model = cfg.modelFor(id)
+                ?: throw LlmException(LlmException.Kind.Config, "Choose a model for ${ProviderCatalog.find(id)?.displayName ?: id} in Settings")
+            if (id == providerId) via = "$id · $model"
+            return ChatRequest(
+                model = model, system = system, user = user, temperature = action.temperature, maxTokens = action.maxTokens,
+                stream = cfg.streaming, quirks = cfg.quirksFor(id, model),
+            )
+        }
+
+        val started = clock.markNow()
+        var failure: LlmException? = null
+        try {
+            val sb = StringBuilder()
+            withTimeout(polishTimeoutMs) {
+                streamer.stream(providerId, cfg.fallbackProviderId, ::requestFor).collect { e ->
+                    if (e is LlmEvent.Delta) sb.append(e.text)
+                }
+            }
+            val out = PromptRenderer.clean(sb.toString(), selected)
+            return if (out.isBlank()) Polished(selected, enhanced = false, note = "AI returned nothing")
+            else Polished(out, enhanced = true, via = via)
+        } catch (e: TimeoutCancellationException) {
+            failure = LlmException(LlmException.Kind.Timeout, "Timed out")
+            return Polished(selected, enhanced = false, note = "The edit timed out — try again")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: LlmException) {
+            failure = e
+            return Polished(selected, enhanced = false, note = e.userMessage())
+        } catch (e: Exception) {
+            failure = LlmException(LlmException.Kind.Unknown, "failed")
+            return Polished(selected, enhanced = false, note = "The edit failed — try again")
+        } finally {
+            metrics.record(
+                MetricEvent.Request(
+                    providerId, cfg.modelFor(providerId).orEmpty(), "dictation_voice_edit", null,
+                    started.elapsedNow().inWholeMilliseconds, failure?.kind, failure?.httpCode,
                 ),
             )
         }

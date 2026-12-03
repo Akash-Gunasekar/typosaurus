@@ -45,6 +45,28 @@ object AppCategories {
         else -> AppCategory.Other
     }
 
+    private val desktopChat = setOf(
+        "com.apple.MobileSMS", "net.whatsapp.WhatsApp", "ru.keepcoder.Telegram", "org.whispersystems.signal-desktop",
+        "com.hnc.Discord", "com.facebook.archon", "jp.naver.line.mac", "com.tencent.xinWeChat",
+    )
+    private val desktopWork = setOf(
+        "com.tinyspeck.slackmacgap", "com.microsoft.teams2", "com.microsoft.teams", "us.zoom.xos",
+        "com.linear", "notion.id", "com.atlassian.jira",
+    )
+    private val desktopEmail = setOf(
+        "com.apple.mail", "com.microsoft.Outlook", "com.google.Gmail", "ch.protonmail.desktop",
+        "com.readdle.smartemail-Mac", "com.superhuman.electron",
+    )
+
+    /** Same idea as [of], for the frontmost app's macOS bundle identifier. */
+    fun ofBundle(bundleId: String?): AppCategory = when (bundleId) {
+        null -> AppCategory.Other
+        in desktopChat -> AppCategory.Chat
+        in desktopWork -> AppCategory.Work
+        in desktopEmail -> AppCategory.Email
+        else -> AppCategory.Other
+    }
+
     fun defaultStyle(category: AppCategory): DictationStyle = when (category) {
         AppCategory.Chat -> DictationStyle.Casual
         AppCategory.Work -> DictationStyle.Natural

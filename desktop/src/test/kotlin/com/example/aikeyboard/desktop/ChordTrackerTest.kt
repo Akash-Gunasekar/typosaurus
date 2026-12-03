@@ -1,0 +1,128 @@
+package com.example.aikeyboard.desktop
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class ChordTrackerTest {
+    private var modes = DefaultModes.all
+    private val t = ChordTracker({ modes })
+
+    private fun down(key: Key, at: Long) = t.keyDown(key, at)
+    private fun up(key: Key, at: Long) = t.keyUp(key, at)
+
+    @Test fun holdingTheChordListensAndReleasingFinishes() {
+        assertNull(down(Key.Ctrl, 0))
+        assertEquals(HotkeyEvent.Start(DefaultModes.dictate), down(Key.Alt, 10))
+        assertTrue(t.isActive)
+        assertNull(up(Key.Alt, 1_500)) // one key still down: still listening
+        assertEquals(HotkeyEvent.Stop, up(Key.Ctrl, 1_520))
+        assertFalse(t.isActive)
+    }
+
+    @Test fun aQuickTapGoesHandsFreeAndTheNextPressFinishes() {
+        down(Key.Ctrl, 0); down(Key.Alt, 10)
+        up(Key.Alt, 120)
+        assertEquals(HotkeyEvent.Lock, up(Key.Ctrl, 140))
+        assertTrue(t.isActive)
+        down(Key.Ctrl, 5_000)
+        assertEquals(HotkeyEvent.Stop, down(Key.Alt, 5_020))
+        assertNull(up(Key.Alt, 5_100)); assertNull(up(Key.Ctrl, 5_110))
+        assertFalse(t.isActive)
+    }
+
+    @Test fun addingAKeyWhileHoldingSwitchesToTheBiggerMode() {
+        down(Key.Ctrl, 0); down(Key.Alt, 10)
+        assertEquals(HotkeyEvent.Upgrade(DefaultModes.formal), down(Key.Shift, 600))
+        // letting go of the extra key first does not downgrade or stop
+        assertNull(up(Key.Shift, 1_200))
+        assertNull(up(Key.Alt, 1_250))
+        assertEquals(HotkeyEvent.Stop, up(Key.Ctrl, 1_260))
+    }
+
+    @Test fun commandAddsTheEditMode() {
+        down(Key.Ctrl, 0); down(Key.Alt, 5)
+        assertEquals(HotkeyEvent.Upgrade(DefaultModes.edit), down(Key.Cmd, 700))
+    }
+
+    @Test fun pressingSimultaneouslyStillEndsInTheBiggestMode() {
+        down(Key.Ctrl, 0)
+        assertEquals(HotkeyEvent.Start(DefaultModes.dictate), down(Key.Alt, 2))
+        assertEquals(HotkeyEvent.Upgrade(DefaultModes.formal), down(Key.Shift, 4))
+    }
+
+    @Test fun anotherKeySoonAfterStartingIsAnAccident() {
+        down(Key.Ctrl, 0); down(Key.Alt, 10)
+        assertEquals(HotkeyEvent.Cancel, down(Key.Other, 150)) // e.g. ⌃⌥ + arrow for window management
+        assertFalse(t.isActive)
+        assertNull(up(Key.Other, 200)); assertNull(up(Key.Alt, 210)); assertNull(up(Key.Ctrl, 220))
+    }
+
+    @Test fun otherKeysLaterDoNotCancel() {
+        down(Key.Ctrl, 0); down(Key.Alt, 10)
+        assertNull(down(Key.Other, 2_000))
+        assertTrue(t.isActive)
+    }
+
+    @Test fun escCancelsAnActiveSessionAndIsIgnoredOtherwise() {
+        assertNull(down(Key.Esc, 0)); up(Key.Esc, 5)
+        down(Key.Ctrl, 100); down(Key.Alt, 110)
+        assertEquals(HotkeyEvent.Cancel, down(Key.Esc, 900))
+        assertFalse(t.isActive)
+    }
+
+    @Test fun anExtraKeyAlreadyDownMeansNoMatch() {
+        down(Key.Other, 0)
+        down(Key.Ctrl, 10)
+        assertNull(down(Key.Alt, 20))
+        assertFalse(t.isActive)
+    }
+
+    @Test fun afterACancelTheChordCannotRestartUntilEverythingIsReleased() {
+        down(Key.Ctrl, 0); down(Key.Alt, 10)
+        down(Key.Esc, 900)
+        up(Key.Esc, 910)
+        up(Key.Alt, 950)
+        assertNull(down(Key.Alt, 1_000)) // Ctrl is still down: no restart
+        up(Key.Alt, 1_050); up(Key.Ctrl, 1_060)
+        down(Key.Ctrl, 2_000)
+        assertEquals(HotkeyEvent.Start(DefaultModes.dictate), down(Key.Alt, 2_010))
+    }
+
+    @Test fun disabledModesAndEmptyChordsNeverStart() {
+        modes = DefaultModes.all.map { if (it.id == "dictate") it.copy(enabled = false) else it }
+        down(Key.Ctrl, 0)
+        assertNull(down(Key.Alt, 10))
+        modes = listOf(DefaultModes.dictate.copy(chord = emptySet()))
+        assertNull(down(Key.Shift, 20))
+    }
+
+    @Test fun customChordsWork() {
+        modes = listOf(HotkeyMode("x", "Custom", setOf(Key.Cmd, Key.Shift)))
+        down(Key.Cmd, 0)
+        assertEquals(HotkeyEvent.Start(modes[0]), down(Key.Shift, 5))
+    }
+
+    @Test fun modifiersDownIsReportedForTheTypingDelay() {
+        assertFalse(t.modifiersDown)
+        down(Key.Ctrl, 0)
+        assertTrue(t.modifiersDown)
+        up(Key.Ctrl, 10)
+        assertFalse(t.modifiersDown)
+    }
+
+    @Test fun resetEndsASessionFromTheOverlayButtons() {
+        down(Key.Ctrl, 0); down(Key.Alt, 10)
+        t.reset()
+        assertFalse(t.isActive)
+        assertNull(up(Key.Alt, 800)); assertNull(up(Key.Ctrl, 810))
+    }
+
+    @Test fun chordLabelsUseMacSymbols() {
+        assertEquals("⌃⌥", DefaultModes.dictate.chordLabel)
+        assertEquals("⌃⌥⇧", DefaultModes.formal.chordLabel)
+        assertEquals("⌃⌥⌘", DefaultModes.edit.chordLabel)
+    }
+}
