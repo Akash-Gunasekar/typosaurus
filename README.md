@@ -112,6 +112,15 @@ colour palettes (each with a dark and a light version) in its Settings; the defa
 theme, and the app uses the DM Sans font (the Android keyboard keeps Inter and its own theme).
 See [desktop/](desktop/README.md).
 
+### Downloads, signing and privacy (Windows)
+
+Windows installers (`.exe`, `.msi`) are built by [GitHub Actions](.github/workflows/desktop-windows.yml) from this
+repository, published with SHA-256 checksums and a signed build attestation
+(`gh attestation verify <file> --repo Akash-Gunasekar/typosaurus`). **Code signing:** we have applied for free code
+signing from [SignPath Foundation](https://signpath.org/foundation); until it is approved the installers are unsigned, so
+Windows SmartScreen may warn about them ([how to check a download](desktop/README.md#is-the-download-safe-the-dangerous-file-warning)).
+Privacy: see [PRIVACY.md](PRIVACY.md).
+
 ## Install (Android)
 
 **Easiest:** download the signed APK from the [latest release](https://github.com/Akash-Gunasekar/typosaurus/releases/latest) — step-by-step in [downloads/android](downloads/android/).
