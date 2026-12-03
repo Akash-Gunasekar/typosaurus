@@ -12,10 +12,22 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import org.junit.Assume.assumeFalse
+import org.junit.Assume.assumeTrue
 
 private fun b64(s: String) = Base64.getEncoder().encodeToString(s.toByteArray(Charsets.UTF_8))
 
+private val onWindows = System.getProperty("os.name").lowercase().contains("windows")
+
 class WindowsShellTest {
+    /** Only on a real Windows machine (CI): the real PowerShell answers through the same protocol. */
+    @Test fun realPowerShellAnswersThroughTheProtocol() = runBlocking {
+        assumeTrue(onWindows)
+        val shell = PowerShellSession(setup = "Write-Output 'ready'", timeoutMs = 60_000)
+        assertEquals("hello", shell.run("Write-Output 'hello'"))
+        shell.stop()
+    }
+
     /** A bash script that behaves like the shell protocol: it answers a few commands and prints the end marker on MARK. */
     private val fakeShell = listOf(
         "bash", "-c",
@@ -36,6 +48,7 @@ class WindowsShellTest {
         PowerShellSession(command = fakeShell, setup = "SETUP", wrap = { it }, markerCommand = { "MARK" }, timeoutMs = timeoutMs)
 
     @Test fun requestsAreAnsweredByTheSameShell() = runBlocking {
+        assumeFalse(onWindows) // the fake shell is bash
         val shell = session()
         assertEquals("pong:one", shell.run("PING one"))
         assertEquals("pong:two", shell.run("PING two"))
@@ -43,12 +56,14 @@ class WindowsShellTest {
     }
 
     @Test fun onlyTheLastNonBlankLineIsTheAnswerSoPromptsAndBlankLinesAreHarmless() = runBlocking {
+        assumeFalse(onWindows) // the fake shell is bash
         val shell = session()
         assertEquals("the answer", shell.run("NOISY"))
         shell.stop()
     }
 
     @Test fun aDeadShellIsReplacedOnTheNextRequest() = runBlocking {
+        assumeFalse(onWindows) // the fake shell is bash
         val shell = session()
         assertEquals("pong:a", shell.run("PING a"))
         assertNull(shell.run("DIE"))
@@ -57,6 +72,7 @@ class WindowsShellTest {
     }
 
     @Test fun aStuckShellTimesOutAndIsReplaced() = runBlocking {
+        assumeFalse(onWindows) // the fake shell is bash
         val shell = session(timeoutMs = 400)
         assertNull(shell.run("HANG"))
         assertEquals("pong:ok", shell.run("PING ok"))
