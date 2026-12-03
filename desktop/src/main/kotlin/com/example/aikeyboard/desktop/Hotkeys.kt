@@ -9,6 +9,15 @@ import kotlinx.serialization.Serializable
 enum class Key(val symbol: String) {
     Ctrl("⌃"), Alt("⌥"), Shift("⇧"), Cmd("⌘"), Space("Space"), Esc("Esc"), Other("?");
 
+    /** How the key is written: Mac symbols on a Mac, words on Windows and Linux (the ⌘ position is the Windows key). */
+    fun label(mac: Boolean): String = if (mac) symbol else when (this) {
+        Ctrl -> "Ctrl"
+        Alt -> "Alt"
+        Shift -> "Shift"
+        Cmd -> "Win"
+        else -> symbol
+    }
+
     companion object {
         val modifiers = listOf(Ctrl, Alt, Shift, Cmd)
     }
@@ -37,14 +46,67 @@ data class HotkeyMode(
     val style: DictationStyle? = null,
     val enabled: Boolean = true,
 ) {
-    val chordLabel: String get() = chord.sortedBy { it.ordinal }.joinToString("") { it.symbol }
+    /** "⌃⌥" on a Mac, "Ctrl+Win" on Windows. */
+    fun chordLabel(mac: Boolean = Platform.isMac): String =
+        chord.sortedBy { it.ordinal }.joinToString(if (mac) "" else "+") { it.label(mac) }
 }
 
 object DefaultModes {
+    // Mac (and Linux): ⌃⌥, and ⇧ or ⌘ added for the other modes.
     val dictate = HotkeyMode("dictate", "Dictate", setOf(Key.Ctrl, Key.Alt))
     val formal = HotkeyMode("formal", "Formal", setOf(Key.Ctrl, Key.Alt, Key.Shift), style = DictationStyle.Formal)
     val edit = HotkeyMode("edit", "Edit selection", setOf(Key.Ctrl, Key.Alt, Key.Cmd), kind = ModeKind.Edit)
     val all = listOf(dictate, formal, edit)
+
+    // Windows: Ctrl+Alt is AltGr on many keyboard layouts (it would fire while typing "@" or "€"), so the default is
+    // Ctrl+Win instead, with Shift or Alt added for the other modes. Letting go of Win after Ctrl was held does not
+    // open the Start menu.
+    val windows = listOf(
+        HotkeyMode("dictate", "Dictate", setOf(Key.Ctrl, Key.Cmd)),
+        HotkeyMode("formal", "Formal", setOf(Key.Ctrl, Key.Cmd, Key.Shift), style = DictationStyle.Formal),
+        HotkeyMode("edit", "Edit selection", setOf(Key.Ctrl, Key.Cmd, Key.Alt), kind = ModeKind.Edit),
+    )
+
+    fun forThisComputer(): List<HotkeyMode> = if (Platform.isWindows) windows else all
+}
+
+/** A warning about keys that clash with something the system does, or null. Shown when the user picks keys. */
+fun chordWarning(chord: Set<Key>, windows: Boolean): String? {
+    val mods = chord.filter { it in Key.modifiers }.toSet()
+    return when {
+        mods.size < 2 -> "Use at least two keys (for example Ctrl and Shift) so it can't fire by accident."
+        windows && mods == setOf(Key.Ctrl, Key.Alt) -> "Ctrl+Alt is AltGr on many keyboard layouts, so this may fire while you type characters like @ or €."
+        windows && (mods == setOf(Key.Ctrl, Key.Shift) || mods == setOf(Key.Alt, Key.Shift)) -> "Windows uses this to switch keyboard layouts if you have more than one."
+        !windows && mods == setOf(Key.Ctrl, Key.Shift) -> null
+        else -> null
+    }
+}
+
+/**
+ * Captures a new hotkey: the user holds the keys they want and lets go. Whatever modifier keys were down together at
+ * the most is the chord. One key alone is refused (too easy to hit by accident), and Esc cancels.
+ */
+class ChordRecorder {
+    sealed interface Result {
+        data class Done(val chord: Set<Key>) : Result
+        data object TooFewKeys : Result
+        data object Cancelled : Result
+    }
+
+    private val down = mutableSetOf<Key>()
+    private val seen = linkedSetOf<Key>()
+
+    fun keyDown(key: Key): Result? {
+        if (key == Key.Esc) return Result.Cancelled
+        if (key in Key.modifiers) { down += key; seen += key }
+        return null
+    }
+
+    fun keyUp(key: Key): Result? {
+        down -= key
+        if (down.isNotEmpty() || seen.isEmpty()) return null
+        return if (seen.size >= 2) Result.Done(seen.toSet()) else Result.TooFewKeys
+    }
 }
 
 /** What the hotkey machinery asks the app to do. */

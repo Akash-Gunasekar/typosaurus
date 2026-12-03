@@ -55,7 +55,9 @@ import com.example.aikeyboard.core.dictation.DictationStyle
 import com.example.aikeyboard.core.dictation.PersonalDictionary
 import com.example.aikeyboard.core.dictation.Snippet
 import com.example.aikeyboard.core.dictation.VoiceTemplates
+import com.example.aikeyboard.core.provider.BaseUrlPolicy
 import com.example.aikeyboard.core.provider.ProviderCatalog
+import com.example.aikeyboard.core.provider.ProviderInfo
 import kotlinx.coroutines.launch
 
 private val SttLanguages = listOf(
@@ -77,6 +79,12 @@ fun SettingsWindow(
     keys: KeyStore,
     hotkeyStatus: String?,
     theme: OverlayTheme,
+    /** Checks that a provider's key works (lists its models) and says what happened. */
+    testProvider: suspend (String) -> String = { "" },
+    /** Listens for the next keys the user holds and reports them; used to change a hotkey. */
+    recordChord: ((ChordRecorder.Result) -> Unit) -> Unit = {},
+    /** "Start when I sign in" (Windows only). */
+    autostart: WindowsAutostart? = null,
     onClose: () -> Unit,
 ) {
     Window(onCloseRequest = onClose, title = "Typosaurus Voice — Settings", state = rememberWindowState(size = DpSize(760.dp, 760.dp))) {
@@ -92,8 +100,8 @@ fun SettingsWindow(
                     }
                     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         when (tab) {
-                            0 -> GeneralTab(store, keys, hotkeyStatus)
-                            1 -> ModesTab(store)
+                            0 -> GeneralTab(store, keys, hotkeyStatus, testProvider, autostart)
+                            1 -> ModesTab(store, hotkeyStatus, recordChord)
                             else -> DictionaryTab(store)
                         }
                     }
@@ -126,32 +134,72 @@ private fun <T> Dropdown(label: String, current: String, options: List<Pair<Stri
     }
 }
 
-/** Key entry for one provider; the key goes to the Keychain (or a private file), never to the settings file. */
+/**
+ * One provider's key: paste it, Save, and Test that it works. The key goes to the system's secure store (never to the
+ * settings file). Providers with their own address (Ollama Cloud, a custom endpoint) also get a base URL field.
+ */
 @Composable
-private fun KeyField(providerId: String, keys: KeyStore) {
+private fun ApiKeyRow(provider: ProviderInfo, store: ConfigStore, keys: KeyStore, testProvider: suspend (String) -> String) {
     val scope = rememberCoroutineScope()
-    var saved by remember(providerId) { mutableStateOf<Boolean?>(null) }
-    var input by remember(providerId) { mutableStateOf("") }
-    LaunchedEffect(providerId) { saved = !keys.get(providerId).isNullOrBlank() }
-    val name = ProviderCatalog.find(providerId)?.displayName ?: providerId
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Hint(if (saved == true) "✓ $name key is saved" else "No $name key yet")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
-                input, { input = it }, Modifier.weight(1f), singleLine = true, label = { Text("$name API key") },
-                visualTransformation = PasswordVisualTransformation(),
-            )
-            Button(enabled = input.isNotBlank(), onClick = {
-                scope.launch { keys.set(providerId, input); input = ""; saved = true }
-            }) { Text("Save") }
-            if (saved == true) OutlinedButton(onClick = { scope.launch { keys.delete(providerId); saved = false } }) { Text("Remove") }
+    val cfg by store.config.collectAsState()
+    var saved by remember(provider.id) { mutableStateOf<Boolean?>(null) }
+    var input by remember(provider.id) { mutableStateOf("") }
+    var message by remember(provider.id) { mutableStateOf<String?>(null) }
+    var busy by remember(provider.id) { mutableStateOf(false) }
+    LaunchedEffect(provider.id) { saved = !keys.get(provider.id).isNullOrBlank() }
+    val label = if (provider.id == "anthropic") "Anthropic (Claude)" else provider.displayName
+    Surface(tonalElevation = 1.dp, shape = MaterialTheme.shapes.medium) {
+        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(label, Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                Hint(
+                    when {
+                        saved == true -> "✓ key saved"
+                        provider.keyRequired -> "no key yet"
+                        else -> "key optional"
+                    },
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    input, { input = it }, Modifier.weight(1f), singleLine = true, label = { Text("Paste your $label API key") },
+                    visualTransformation = PasswordVisualTransformation(),
+                )
+                Button(enabled = input.isNotBlank() && !busy, onClick = {
+                    scope.launch {
+                        message = try {
+                            keys.set(provider.id, input); input = ""; saved = true; "Saved."
+                        } catch (e: KeyStoreException) {
+                            e.message
+                        } catch (e: Exception) {
+                            "Couldn't save the key."
+                        }
+                    }
+                }) { Text("Save") }
+                OutlinedButton(enabled = (saved == true || !provider.keyRequired) && !busy, onClick = {
+                    scope.launch { busy = true; message = "Testing…"; message = testProvider(provider.id); busy = false }
+                }) { Text("Test") }
+                if (saved == true) OutlinedButton(onClick = { scope.launch { keys.delete(provider.id); saved = false; message = "Removed." } }) { Text("Remove") }
+            }
+            if (provider.baseUrlEditable) {
+                var base by remember(provider.id, cfg.app.baseUrls[provider.id]) { mutableStateOf(cfg.app.baseUrls[provider.id] ?: provider.defaultBaseUrl) }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(base, { base = it }, Modifier.weight(1f), singleLine = true, label = { Text("Address (OpenAI-compatible, ends in /v1)") })
+                    OutlinedButton(onClick = {
+                        val problem = BaseUrlPolicy.validate(base)
+                        if (problem != null) message = problem
+                        else { store.updateApp { it.copy(baseUrls = it.baseUrls + (provider.id to base.trim())) }; message = "Address saved." }
+                    }) { Text("Save address") }
+                }
+            }
+            message?.let { Hint(it) }
         }
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun GeneralTab(store: ConfigStore, keys: KeyStore, hotkeyStatus: String?) {
+private fun GeneralTab(store: ConfigStore, keys: KeyStore, hotkeyStatus: String?, testProvider: suspend (String) -> String, autostart: WindowsAutostart?) {
     val cfg by store.config.collectAsState()
     val app = cfg.app
     val d = app.dictation
@@ -203,11 +251,41 @@ private fun GeneralTab(store: ConfigStore, keys: KeyStore, hotkeyStatus: String?
     }
 
     HorizontalDivider()
-    Title("Hotkeys and permissions")
+    Title("API keys")
     Hint(
-        if (hotkeyStatus == null) "Hotkeys are active. Hold ⌃⌥ and speak; release and the polished text is typed. Tap it quickly for hands-free, double-tap to open the dialog (tone, format, ask, edit). Esc cancels."
-        else "Hotkeys are not active: $hotkeyStatus",
+        "Everyone uses their own keys. Yours are kept in ${Platform.keyStorage} and sent only to the provider they belong to. " +
+            "Environment variables such as ANTHROPIC_API_KEY, OPENAI_API_KEY or GROQ_API_KEY also work. Speech recognition needs " +
+            "OpenAI, Groq or a custom Whisper endpoint; the AI polish can use any of them, including Claude.",
     )
+    ProviderCatalog.all.forEach { p -> ApiKeyRow(p, store, keys, testProvider) }
+
+    HorizontalDivider()
+    Title(if (Platform.isMac) "Hotkeys and permissions" else "Hotkeys")
+    val dictateKeys = cfg.modes.firstOrNull { it.id == "dictate" && it.enabled }?.chordLabel()
+    Hint(
+        if (hotkeyStatus == null) {
+            "Hotkeys are active. Hold ${dictateKeys ?: "your dictate keys"} and speak; let go and the polished text is typed. " +
+                "Tap it quickly for hands-free, double-tap to open the dialog (tone, format, ask, edit). Esc cancels. " +
+                "Change the keys in the Hotkeys & modes tab."
+        } else "Hotkeys are not active: $hotkeyStatus",
+    )
+    if (Platform.isWindows) {
+        Hint(
+            "On Windows no special permission is needed for hotkeys. Allow microphone access for desktop apps in Settings › Privacy & security › Microphone. " +
+                "Typing into an app that runs as administrator only works if Typosaurus runs as administrator too. The default keys are Ctrl+Win, " +
+                "not Ctrl+Alt, which is AltGr on many keyboards.",
+        )
+        if (autostart != null) {
+            var onSignIn by remember { mutableStateOf(autostart.isEnabled()) }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Start when I sign in")
+                    Hint(if (autostart.available) "Adds a small launcher to your Startup folder." else "Available when you run the packaged jar (not from a build folder).")
+                }
+                Switch(onSignIn, { v -> if (v) { onSignIn = autostart.enable() } else { autostart.disable(); onSignIn = false } }, enabled = autostart.available)
+            }
+        }
+    }
     if (Platform.isMac) {
         Hint("macOS needs three permissions for the app that launches this one (Terminal, your IDE, or Typosaurus Voice): Input Monitoring (to see the hotkey), Accessibility (to type), and Microphone.")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -224,7 +302,7 @@ private fun GeneralTab(store: ConfigStore, keys: KeyStore, hotkeyStatus: String?
     Dropdown("Transcription provider", stt.displayName, ProviderCatalog.all.filter { it.canTranscribe }.map { it.displayName to it.id }) { id ->
         dictation { it.copy(sttProviderId = id, sttModel = "") }
     }
-    KeyField(stt.id, keys)
+    Hint("Add your ${stt.displayName} key under “API keys” above.")
     Hint("Model (Groq whisper-large-v3-turbo is fast; whisper-large-v3 and gpt-4o-transcribe are the most accurate)")
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         val current = d.sttModel.ifBlank { stt.transcriptionModels.first() }
@@ -247,7 +325,7 @@ private fun GeneralTab(store: ConfigStore, keys: KeyStore, hotkeyStatus: String?
     Dropdown("Polish with", providers.firstOrNull { it.id == app.defaultProviderId }?.displayName.orEmpty(), providers.map { it.displayName to it.id }) { id ->
         store.updateApp { it.copy(defaultProviderId = id) }
     }
-    KeyField(app.defaultProviderId, keys)
+    Hint("Add the key for ${providers.firstOrNull { it.id == app.defaultProviderId }?.displayName ?: "this provider"} under “API keys” above.")
     var model by remember(app.defaultProviderId, app.defaultModels) { mutableStateOf(app.modelFor(app.defaultProviderId).orEmpty()) }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         OutlinedTextField(model, { model = it }, Modifier.weight(1f), singleLine = true, label = { Text("Model") }, placeholder = { Text(SuggestedModels[app.defaultProviderId].orEmpty()) })
@@ -260,11 +338,19 @@ private fun GeneralTab(store: ConfigStore, keys: KeyStore, hotkeyStatus: String?
 }
 
 @Composable
-private fun ModesTab(store: ConfigStore) {
+private fun ModesTab(store: ConfigStore, hotkeyStatus: String?, recordChord: ((ChordRecorder.Result) -> Unit) -> Unit) {
     val t = LocalOverlay.current
     val cfg by store.config.collectAsState()
+    val mac = Platform.isMac
+    var recordingId by remember { mutableStateOf<String?>(null) }
+    var note by remember { mutableStateOf<Pair<String, String>?>(null) } // mode id to message
     Title("Hotkeys")
-    Hint("Hold the keys of a mode and speak; let go and the polished text is typed automatically. A quick tap keeps listening hands-free until you press them again; a quick double tap opens the dialog (the same one you get by hovering the pill) so you can change the tone, ask the AI, or switch to editing. Add a key while holding to switch to a bigger mode (hold ⌃⌥, then add ⇧ for Formal). While listening, hover the pill to change the tone or format for just that dictation.")
+    Hint(
+        "Hold the keys of a mode and speak; let go and the polished text is typed automatically. A quick tap keeps listening hands-free until you press them again; " +
+            "a quick double tap opens the dialog (the same one you get by hovering the pill) so you can change the tone, ask the AI, or switch to editing. " +
+            "Adding a key while holding switches to the mode with the bigger set of keys. Your modes: " +
+            cfg.modes.filter { it.enabled }.joinToString("; ") { "${it.name} = ${it.chordLabel(mac)}" } + ".",
+    )
     fun change(id: String, f: (HotkeyMode) -> HotkeyMode) = store.update { c -> c.copy(modes = c.modes.map { if (it.id == id) f(it) else it }) }
 
     val duplicates = cfg.modes.filter { it.enabled }.groupBy { it.chord }.filter { it.value.size > 1 }.values.flatten().map { it.id }.toSet()
@@ -273,16 +359,43 @@ private fun ModesTab(store: ConfigStore) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(mode.name, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                    Text(mode.chordLabel, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)
+                    Text(mode.chordLabel(mac), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)
                     Switch(mode.enabled, { v -> change(mode.id) { it.copy(enabled = v) } }, Modifier.padding(start = 12.dp))
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Hint("Keys  ")
                     Key.modifiers.forEach { key ->
                         Checkbox(key in mode.chord, { on -> change(mode.id) { it.copy(chord = if (on) it.chord + key else it.chord - key) } })
-                        Text(key.symbol, Modifier.padding(end = 10.dp))
+                        Text(key.label(mac), Modifier.padding(end = 10.dp))
                     }
                 }
+                val recording = recordingId == mode.id
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedButton(enabled = hotkeyStatus == null, onClick = {
+                        if (recording) {
+                            recordingId = null; recordChord { }; return@OutlinedButton
+                        }
+                        recordingId = mode.id; note = null
+                        recordChord { result ->
+                            recordingId = null
+                            when (result) {
+                                is ChordRecorder.Result.Done -> {
+                                    val clash = store.config.value.modes.firstOrNull { it.enabled && it.id != mode.id && it.chord == result.chord }
+                                    if (clash != null) {
+                                        note = mode.id to "${clash.name} already uses ${clash.chordLabel(mac)}. Pick different keys."
+                                    } else {
+                                        change(mode.id) { it.copy(chord = result.chord) }
+                                        note = chordWarning(result.chord, Platform.isWindows)?.let { mode.id to it }
+                                    }
+                                }
+                                ChordRecorder.Result.TooFewKeys -> note = mode.id to "Hold at least two keys together, then let go."
+                                ChordRecorder.Result.Cancelled -> Unit
+                            }
+                        }
+                    }) { Text(if (recording) "Hold the new keys, then let go (Esc cancels)" else "Change keys…") }
+                    if (hotkeyStatus != null) Hint("Hotkeys aren't active, so tick the keys here instead.")
+                }
+                note?.takeIf { it.first == mode.id }?.let { Text(it.second, color = t.error, style = MaterialTheme.typography.bodySmall) }
                 if (mode.id in duplicates) Text("Another mode uses the same keys.", color = t.error, style = MaterialTheme.typography.bodySmall)
                 if (mode.kind == ModeKind.Dictate) {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -305,7 +418,7 @@ private fun ModesTab(store: ConfigStore) {
             }
         }
     }
-    OutlinedButton(onClick = { store.update { it.copy(modes = DefaultModes.all) } }) { Text("Reset to defaults") }
+    OutlinedButton(onClick = { store.update { it.copy(modes = DefaultModes.forThisComputer()) } }) { Text("Reset to defaults") }
 }
 
 @Composable

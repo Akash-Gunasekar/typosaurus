@@ -22,7 +22,7 @@ import java.util.concurrent.TimeUnit
 @Serializable
 data class DesktopConfig(
     val app: AppSettings = AppSettings(),
-    val modes: List<HotkeyMode> = DefaultModes.all,
+    val modes: List<HotkeyMode> = DefaultModes.forThisComputer(),
     /** Distance from the bottom of the screen to the overlay, in dp. */
     val overlayBottomMargin: Int = 72,
     /**
@@ -38,9 +38,20 @@ data class DesktopConfig(
 )
 
 object Platform {
-    val os: String = System.getProperty("os.name").orEmpty().lowercase()
+    /** The operating system. TYPOSAURUS_FAKE_OS=windows (or mac) makes the app show that system's labels, for demos and screenshots. */
+    val os: String = (System.getenv("TYPOSAURUS_FAKE_OS") ?: System.getProperty("os.name").orEmpty()).lowercase()
     val isMac = "mac" in os || "darwin" in os
     val isWindows = "win" in os
+
+    /** The undo shortcut to show next to "Typed". */
+    val undoShortcut: String get() = if (isMac) "⌘Z" else "Ctrl+Z"
+
+    /** Where API keys are kept, in plain words, for the settings text. */
+    val keyStorage: String get() = when {
+        isMac -> "the macOS Keychain"
+        isWindows -> "Windows, encrypted for your account (DPAPI)"
+        else -> "a file only you can read"
+    }
 
     fun configDir(): File {
         val home = System.getProperty("user.home")
@@ -80,7 +91,7 @@ interface KeyStore : ApiKeys {
     suspend fun delete(providerId: String)
 }
 
-private fun envKey(providerId: String): String? =
+internal fun envKey(providerId: String): String? =
     System.getenv("${providerId.uppercase()}_API_KEY")?.takeIf { it.isNotBlank() }
 
 /** macOS Keychain through the system `security` tool; an environment variable such as GROQ_API_KEY also works. */
@@ -131,7 +142,11 @@ class FileKeyStore(private val dir: File = Platform.configDir()) : KeyStore {
     override suspend fun delete(providerId: String) = withContext(Dispatchers.IO) { write(read() - providerId) }
 }
 
-fun defaultKeyStore(): KeyStore = if (Platform.isMac) MacKeychain() else FileKeyStore()
+fun defaultKeyStore(shell: ShellRunner? = null): KeyStore = when {
+    Platform.isMac -> MacKeychain()
+    Platform.isWindows && shell != null -> DpapiKeyStore(shell)
+    else -> FileKeyStore()
+}
 
 /** Providers that currently have a key, for the settings screen. */
 suspend fun KeyStore.configured(): Set<String> =

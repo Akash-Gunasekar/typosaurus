@@ -157,9 +157,35 @@ class ChordTrackerTest {
         assertNull(up(Key.Alt, 800)); assertNull(up(Key.Ctrl, 810))
     }
 
-    @Test fun chordLabelsUseMacSymbols() {
-        assertEquals("⌃⌥", DefaultModes.dictate.chordLabel)
-        assertEquals("⌃⌥⇧", DefaultModes.formal.chordLabel)
-        assertEquals("⌃⌥⌘", DefaultModes.edit.chordLabel)
+    @Test fun chordLabelsUseMacSymbolsOnAMacAndWordsElsewhere() {
+        assertEquals("⌃⌥", DefaultModes.dictate.chordLabel(mac = true))
+        assertEquals("⌃⌥⇧", DefaultModes.formal.chordLabel(mac = true))
+        assertEquals("⌃⌥⌘", DefaultModes.edit.chordLabel(mac = true))
+        assertEquals("Ctrl+Alt", DefaultModes.dictate.chordLabel(mac = false))
+        assertEquals("Ctrl+Win", DefaultModes.windows[0].chordLabel(mac = false))
+        assertEquals("Ctrl+Shift+Win", DefaultModes.windows[1].chordLabel(mac = false))
+        assertEquals("Ctrl+Alt+Win", DefaultModes.windows[2].chordLabel(mac = false))
+    }
+
+    @Test fun theWindowsDefaultsNeverUseAltAloneSoAltGrTypingIsSafe() {
+        modes = DefaultModes.windows
+        // AltGr arrives as Ctrl + Alt: no default mode is exactly that
+        down(Key.Ctrl, 0)
+        assertNull(down(Key.Alt, 5))
+        assertFalse(t.isActive)
+        up(Key.Alt, 50); up(Key.Ctrl, 60)
+    }
+
+    @Test fun theWindowsDefaultsWorkLikeTheMacOnes() {
+        modes = DefaultModes.windows
+        down(Key.Ctrl, 0)
+        assertEquals(HotkeyEvent.Start(DefaultModes.windows[0]), down(Key.Cmd, 10))
+        assertEquals(HotkeyEvent.Upgrade(DefaultModes.windows[1]), down(Key.Shift, 500))
+        up(Key.Shift, 1_000); up(Key.Cmd, 1_010)
+        assertEquals(HotkeyEvent.Stop, up(Key.Ctrl, 1_020))
+        // a double tap opens the dialog here too
+        down(Key.Cmd, 2_000); down(Key.Ctrl, 2_010); up(Key.Ctrl, 2_100); up(Key.Cmd, 2_110)
+        down(Key.Ctrl, 2_250)
+        assertEquals(HotkeyEvent.Dialog, down(Key.Cmd, 2_270))
     }
 }

@@ -85,6 +85,20 @@ so it looks the same on every computer. The Android keyboard keeps its own font 
 
 ## Hotkeys (change them in Settings › Hotkeys & modes)
 
+The keys are shown the way your computer writes them: **⌃⌥⇧⌘** on a Mac, **Ctrl / Alt / Shift / Win** on Windows. The
+defaults are different because Ctrl+Alt is AltGr on many Windows keyboards (it would fire while you type `@` or `€`):
+
+| | Mac | Windows |
+|---|---|---|
+| Dictate | hold **⌃⌥** | hold **Ctrl+Win** |
+| Formal | add **⇧** | add **Shift** |
+| Edit selection | add **⌘** | add **Alt** |
+
+**Changing the keys:** in Settings › Hotkeys & modes press **Change keys…** next to a mode, hold the keys you want
+together and let go; or tick the modifier boxes. It refuses a single key, tells you if another mode already uses the
+same keys, and warns about combinations the system uses (on Windows: Ctrl+Alt is AltGr, Ctrl+Shift and Alt+Shift switch
+keyboard layouts). Written with the Mac names below:
+
 | Keys | What it does |
 |---|---|
 | hold **⌃⌥** | Dictate. Release and the text is transcribed, polished by your AI and **typed automatically**. |
@@ -99,6 +113,33 @@ The tone follows the app you are in (casual in Messages / WhatsApp, formal in Ma
 
 Text appears live in the hover card as you pause: speech is cut at pauses and each piece is transcribed while you
 are still talking, so only the last piece is left to wait for when you let go.
+
+## API keys
+
+**Everyone uses their own keys**; nothing is shared and there is no Typosaurus server. Settings › General › **API keys**
+lists every provider (OpenAI, Anthropic (Claude), Groq, OpenRouter, Ollama Cloud, or your own OpenAI-compatible
+address). Paste a key, **Save**, then **Test**, which asks the provider for its models and tells you whether the key
+works. Speech recognition needs OpenAI, Groq or a custom Whisper endpoint; the AI polish can use any of them.
+
+Keys are stored by the system, never in the settings file: in the **macOS Keychain**, or on **Windows** encrypted with
+DPAPI for your Windows account (only that account can decrypt them). An environment variable such as
+`ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or `GROQ_API_KEY` always wins if you prefer that.
+
+## Windows
+
+* **Install:** Java 17 or newer (for example Temurin 17 from adoptium.net), then double-click
+  `Typosaurus Voice.bat` (in `desktop/windows/`; keep it next to `typosaurus-voice.jar`), or open a **normal**
+  PowerShell in the folder that holds the jar and run `java -jar .\typosaurus-voice.jar`. If the download is called
+  `typosaurus-voice.jar.zip`, rename it to end in `.jar`.
+* **Permissions:** none for the hotkeys. Allow desktop apps to use the microphone in Settings › Privacy & security ›
+  Microphone. Typing into an app that runs as administrator only works if Typosaurus runs as administrator too.
+* **Per-app tone:** the app in front is found by its process name and window title, so Slack, Teams, WhatsApp, Outlook
+  and web mail (Gmail and others, by their window title in the browser) get the right tone.
+* **Learning from corrections:** works in text boxes that Windows UI Automation can read (most native apps, Notepad,
+  many browser fields); password boxes are never read.
+* **Start when I sign in:** a switch in Settings › General adds a small launcher to your Startup folder.
+* One long-lived PowerShell does the Windows-only work (encrypting keys, finding the app in front, reading text boxes),
+  so it costs milliseconds, not a second, each time.
 
 ## Run it
 

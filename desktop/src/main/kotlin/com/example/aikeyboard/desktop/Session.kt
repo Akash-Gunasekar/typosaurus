@@ -1,6 +1,5 @@
 package com.example.aikeyboard.desktop
 
-import com.example.aikeyboard.core.dictation.AppCategories
 import com.example.aikeyboard.core.dictation.AppCategory
 import com.example.aikeyboard.core.dictation.Correction
 import com.example.aikeyboard.core.dictation.DictationPipeline
@@ -23,6 +22,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -78,7 +78,8 @@ class DictationSession(
     private val config: () -> DesktopConfig,
     private val mic: MicSource,
     private val output: TextOutput,
-    private val frontApp: suspend () -> String? = { FrontApp.bundleId() },
+    /** Which kind of app is in front when dictation starts (so the tone can follow it). */
+    private val appCategory: suspend () -> AppCategory = { AppCategory.Other },
     /** True while a modifier key is still held; typing waits for this to clear so ⌘V isn't turned into ⌃⌥⌘V. */
     private val modifiersDown: () -> Boolean = { false },
     private val resultVisibleMs: Long = 2_600,
@@ -152,8 +153,9 @@ class DictationSession(
             fail("Couldn't open the microphone. Allow it in System Settings › Privacy & Security › Microphone.", openSettings = false)
             return@coroutineScope
         }
-        val category = async { AppCategories.ofBundle(frontApp()) }
+        val category = async { appCategory() }
         val gateFrames = cueGateMs() / 20
+        ensureActive() // cancelled while the microphone was opening: no start blip after the stop blip
         cue(Cue.Start)
 
         val processor = launch(Dispatchers.Default) {

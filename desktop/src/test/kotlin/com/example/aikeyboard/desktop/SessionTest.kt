@@ -1,6 +1,7 @@
 package com.example.aikeyboard.desktop
 
 import com.example.aikeyboard.core.action.AppSettings
+import com.example.aikeyboard.core.dictation.AppCategories
 import com.example.aikeyboard.core.dictation.DictationPipeline
 import com.example.aikeyboard.core.dictation.DictationSettings
 import com.example.aikeyboard.core.dictation.DictationStyle
@@ -92,7 +93,7 @@ class SessionTest {
     ): DictationSession {
         val pipeline = DictationPipeline({ _, _ -> stt }, ResilientStreamer({ llm }, sleep = {}), { config.app })
         return DictationSession(
-            scope, pipeline, { config }, mic, out, frontApp = { bundle },
+            scope, pipeline, { config }, mic, out, appCategory = { AppCategories.ofBundle(bundle) },
             resultVisibleMs = 30, errorVisibleMs = 600,
         )
     }
@@ -285,7 +286,7 @@ class SessionTest {
     private fun soundSession(mic: FakeMic, out: FakeOutput, stt: FakeStt, cues: MutableList<Cue>, inserted: MutableList<String>, gateMs: Int = 0, llm: FakeLlm = FakeLlm { "Hello there." }): DictationSession {
         val pipeline = DictationPipeline({ _, _ -> stt }, ResilientStreamer({ llm }, sleep = {}), { config.app })
         return DictationSession(
-            scope, pipeline, { config }, mic, out, frontApp = { null },
+            scope, pipeline, { config }, mic, out,
             resultVisibleMs = 30, errorVisibleMs = 600,
             cue = { synchronized(cues) { cues += it } }, cueGateMs = { gateMs }, onInserted = { synchronized(inserted) { inserted += it } },
         )
@@ -309,6 +310,7 @@ class SessionTest {
         val s = soundSession(mic, out, FakeStt(listOf({ "x" })), cues, inserted)
         s.start(DefaultModes.dictate)
         mic.say(tone(500))
+        waitFor("start blip") { synchronized(cues) { if (Cue.Start in cues) true else null } }
         s.cancel()
         assertEquals(listOf(Cue.Start, Cue.Stop), synchronized(cues) { cues.toList() })
         assertTrue(inserted.isEmpty())

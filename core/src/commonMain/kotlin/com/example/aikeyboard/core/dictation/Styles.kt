@@ -67,6 +67,33 @@ object AppCategories {
         else -> AppCategory.Other
     }
 
+    private val winChat = setOf("whatsapp", "whatsapp.root", "telegram", "discord", "signal", "messenger", "wechat", "line", "viber")
+    private val winWork = setOf("slack", "teams", "ms-teams", "msteams", "zoom", "notion", "linear", "webex", "jira")
+    private val winEmail = setOf("outlook", "olk", "hxoutlook", "thunderbird", "mailspring", "emclient", "mailbird")
+
+    // Web apps run inside a browser, so the window title is the only clue ("Inbox (3) - me@x.com - Gmail - Google Chrome").
+    private val titleEmail = listOf("gmail", "outlook", "proton mail", "yahoo mail", "fastmail")
+    private val titleWork = listOf("slack", "microsoft teams", "linkedin", "google chat")
+    private val titleChat = listOf("whatsapp", "messenger", "telegram", "discord", "signal")
+
+    /** The category for the frontmost Windows app: its process name (with or without ".exe") and its window title. */
+    fun ofWindows(processName: String?, windowTitle: String?): AppCategory {
+        val p = processName?.trim()?.lowercase()?.removeSuffix(".exe")
+        when (p) {
+            null, "" -> Unit
+            in winChat -> return AppCategory.Chat
+            in winWork -> return AppCategory.Work
+            in winEmail -> return AppCategory.Email
+        }
+        val t = windowTitle?.lowercase().orEmpty()
+        return when {
+            titleEmail.any { it in t } -> AppCategory.Email
+            titleWork.any { it in t } -> AppCategory.Work
+            titleChat.any { it in t } -> AppCategory.Chat
+            else -> AppCategory.Other
+        }
+    }
+
     fun defaultStyle(category: AppCategory): DictationStyle = when (category) {
         AppCategory.Chat -> DictationStyle.Casual
         AppCategory.Work -> DictationStyle.Natural

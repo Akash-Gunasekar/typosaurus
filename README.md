@@ -103,7 +103,8 @@ https://github.com/user-attachments/assets/b457e95f-9d35-4b12-b5b9-c597341e4275
 **Typosaurus Voice**: hold ⌃⌥ anywhere, speak, release, and polished text is typed into the focused app. A small
 pill with a live waveform shows while you talk; hover it to see the words so far and switch tone or format
 (notes, email, to-do…) on the fly. Add ⇧ for Formal, ⌘ to edit selected text by voice. Same engine and keys as the
-keyboard. By default it is automatic: hold, speak, let go, and the text is transcribed, polished by your AI and typed
+keyboard. It runs on **Mac, Windows and Linux** (keys shown as ⌃⌥⇧⌘ or Ctrl/Alt/Shift/Win; the hotkeys are yours to
+change, and everyone enters their own API keys). By default it is automatic: hold, speak, let go, and the text is transcribed, polished by your AI and typed
 for you (tone follows the app you are in). Tap the hotkey twice quickly to open a dialog where you can change the tone,
 ask the AI a question, or edit by voice. It has soft sounds for start, stop and typed text, animated words and bubbles, and it **learns from your
 corrections**: fix "cloud" to "Claude" after it was typed and the word goes into your dictionary. Pick one of nine

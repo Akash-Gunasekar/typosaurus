@@ -61,6 +61,19 @@ class DictationSettingsTest {
         assertEquals(AppCategory.Other, AppCategories.ofBundle(null))
     }
 
+    @Test fun windowsAppsAreRecognisedByProcessOrWindowTitle() {
+        assertEquals(AppCategory.Work, AppCategories.ofWindows("slack", "general - Acme - Slack"))
+        assertEquals(AppCategory.Work, AppCategories.ofWindows("ms-teams.exe", ""))
+        assertEquals(AppCategory.Email, AppCategories.ofWindows("OUTLOOK", "Inbox - me@acme.com - Outlook"))
+        assertEquals(AppCategory.Chat, AppCategories.ofWindows("WhatsApp.exe", null))
+        // web apps are found by the browser's window title
+        assertEquals(AppCategory.Email, AppCategories.ofWindows("chrome", "Inbox (3) - me@gmail.com - Gmail - Google Chrome"))
+        assertEquals(AppCategory.Work, AppCategories.ofWindows("msedge", "Acme | Microsoft Teams - Microsoft Edge"))
+        assertEquals(AppCategory.Chat, AppCategories.ofWindows("firefox", "WhatsApp - Mozilla Firefox"))
+        assertEquals(AppCategory.Other, AppCategories.ofWindows("notepad", "notes.txt - Notepad"))
+        assertEquals(AppCategory.Other, AppCategories.ofWindows(null, null))
+    }
+
     @Test fun promptCarriesRulesStyleCategoryAndDictionaryButNotSnippets() {
         val spec = DictationPrompts.Spec(
             DictationStyle.Casual, AppCategory.Chat, VoiceTemplates.clean,

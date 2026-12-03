@@ -13,9 +13,11 @@ import androidx.compose.ui.window.Tray
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.isTraySupported
 import com.example.aikeyboard.core.dictation.DictationPipeline
+import com.example.aikeyboard.core.provider.LlmException
 import com.example.aikeyboard.core.provider.OkHttpEngine
 import com.example.aikeyboard.core.provider.ProviderRegistry
 import com.example.aikeyboard.core.provider.ResilientStreamer
+import com.example.aikeyboard.core.provider.userMessage
 import com.github.kwhat.jnativehook.GlobalScreen
 import com.github.kwhat.jnativehook.keyboard.NativeKeyEvent
 import com.github.kwhat.jnativehook.keyboard.NativeKeyListener
@@ -30,6 +32,28 @@ import java.util.logging.Logger
 
 /** Listens for keys system-wide (needs "Input Monitoring" on macOS) and feeds them to the [ChordTracker]. */
 class GlobalHotkeys(private val tracker: ChordTracker, private val onEvent: (HotkeyEvent) -> Unit) : NativeKeyListener {
+    @Volatile private var recorder: ChordRecorder? = null
+    @Volatile private var onRecorded: ((ChordRecorder.Result) -> Unit)? = null
+
+    /**
+     * Listens for the next keys the user holds (to pick a new hotkey) instead of acting on them. Calling it with a
+     * callback that ignores the result, or [cancelRecording], stops listening.
+     */
+    fun record(onResult: (ChordRecorder.Result) -> Unit) {
+        tracker.reset()
+        recorder = ChordRecorder()
+        onRecorded = onResult
+    }
+
+    fun cancelRecording() { recorder = null; onRecorded = null }
+
+    private fun feedRecorder(r: ChordRecorder, result: ChordRecorder.Result?) {
+        if (result == null) return
+        val callback = onRecorded
+        cancelRecording()
+        tracker.reset()
+        callback?.invoke(result)
+    }
 
     /** Null when listening; otherwise why not. */
     fun start(): String? = try {
@@ -48,8 +72,17 @@ class GlobalHotkeys(private val tracker: ChordTracker, private val onEvent: (Hot
         }
     }
 
-    override fun nativeKeyPressed(e: NativeKeyEvent) { tracker.keyDown(map(e.keyCode), System.currentTimeMillis())?.let(onEvent) }
-    override fun nativeKeyReleased(e: NativeKeyEvent) { tracker.keyUp(map(e.keyCode), System.currentTimeMillis())?.let(onEvent) }
+    override fun nativeKeyPressed(e: NativeKeyEvent) {
+        val key = map(e.keyCode)
+        recorder?.let { feedRecorder(it, it.keyDown(key)); return }
+        tracker.keyDown(key, System.currentTimeMillis())?.let(onEvent)
+    }
+
+    override fun nativeKeyReleased(e: NativeKeyEvent) {
+        val key = map(e.keyCode)
+        recorder?.let { feedRecorder(it, it.keyUp(key)); return }
+        tracker.keyUp(key, System.currentTimeMillis())?.let(onEvent)
+    }
 
     private fun map(code: Int): Key = when (code) {
         NativeKeyEvent.VC_CONTROL -> Key.Ctrl
@@ -81,7 +114,10 @@ private fun trayIcon(color: java.awt.Color): BitmapPainter {
 fun main() {
     System.setProperty("apple.awt.UIElement", "true") // menu-bar app: no Dock icon
     val store = ConfigStore()
-    val keys = defaultKeyStore()
+    // On Windows one long-lived PowerShell does the Windows-only work: encrypting keys, finding the app in front, reading text boxes.
+    val shell: PowerShellSession? = if (Platform.isWindows) PowerShellSession() else null
+    val keys = defaultKeyStore(shell)
+    val detector = AppDetector(shell)
     val registry = ProviderRegistry(keys, { store.config.value.app }, OkHttpEngine())
     val pipeline = DictationPipeline({ id, model -> registry.transcriber(id, model) }, ResilientStreamer(registry), { store.config.value.app })
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -92,6 +128,7 @@ fun main() {
     val session = DictationSession(
         scope, pipeline, { store.config.value },
         if (System.getenv("TYPOSAURUS_DEMO_MIC") == "1") DemoMic() else JavaSoundMic(), ClipboardOutput(),
+        appCategory = detector::category,
         modifiersDown = { tracker.modifiersDown },
         cue = ::cue,
         cueGateMs = { if (store.config.value.sounds) Tones.durationMs(Cue.Start) else 0 },
@@ -99,7 +136,23 @@ fun main() {
         onInserted = { typed -> if (store.config.value.learnCorrections) watcher.watch(typed) },
     )
     val learning = LearningCoordinator(store, session, ::cue)
-    watcher = CorrectionWatcher(scope, if (Platform.isMac) MacFieldReader() else NoFieldReader) { learning.learned(it) }
+    val fieldReader: FieldReader = when {
+        Platform.isMac -> MacFieldReader()
+        shell != null -> WindowsFieldReader(shell)
+        else -> NoFieldReader
+    }
+    watcher = CorrectionWatcher(scope, fieldReader) { learning.learned(it) }
+    val autostart = if (Platform.isWindows) WindowsAutostart() else null
+    // "Test" next to a key: asks the provider for its models, which also proves the key works.
+    val testProvider: suspend (String) -> String = { id ->
+        try {
+            "Connected — ${registry.get(id).listModels().size} models available."
+        } catch (e: LlmException) {
+            e.userMessage()
+        } catch (e: Exception) {
+            "Couldn't connect."
+        }
+    }
     val hotkeyStatus = MutableStateFlow<String?>(null)
     val hotkeys = GlobalHotkeys(tracker) { event ->
         when (event) {
@@ -136,7 +189,7 @@ fun main() {
             Tray(icon = icon, tooltip = "Typosaurus Voice", menu = {
                 Item("Settings…", onClick = { settingsOpen = true })
                 Separator()
-                Item("Quit", onClick = { hotkeys.stop(); exitApplication() })
+                Item("Quit", onClick = { hotkeys.stop(); shell?.stop(); exitApplication() })
             })
         }
 
@@ -154,6 +207,11 @@ fun main() {
             theme,
             modes = cfg.modes,
         )
-        if (settingsOpen) SettingsWindow(store, keys, status, theme) { settingsOpen = false }
+        if (settingsOpen) {
+            SettingsWindow(
+                store, keys, status, theme, testProvider = testProvider,
+                recordChord = { onResult -> hotkeys.record(onResult) }, autostart = autostart,
+            ) { hotkeys.cancelRecording(); settingsOpen = false }
+        }
     }
 }

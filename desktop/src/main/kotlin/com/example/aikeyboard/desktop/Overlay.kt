@@ -303,7 +303,7 @@ private fun PillBody(ui: OverlayUi, phase: Phase, actions: OverlayActions) {
             Phase.Done -> {
                 PopIcon(Icons.Default.Check, t.accent)
                 Spacer(Modifier.width(8.dp))
-                Text("Typed · ⌘Z undoes it", color = t.text, fontSize = 12.sp, maxLines = 1)
+                Text("Typed · ${Platform.undoShortcut} undoes it", color = t.text, fontSize = 12.sp, maxLines = 1)
             }
             Phase.Error -> {
                 PopIcon(Icons.Default.ErrorOutline, t.error)
