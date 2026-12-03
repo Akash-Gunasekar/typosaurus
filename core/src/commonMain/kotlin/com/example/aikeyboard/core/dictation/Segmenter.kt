@@ -42,7 +42,7 @@ class Segmenter(
         if (durationMs >= maxSegmentMs) return if (voicedMs > 0) cut() else { reset(); null }
         // Nothing said yet: keep only the last half second, so the first word of the next utterance is not clipped.
         if (voicedMs == 0 && size > Pcm.SAMPLE_RATE * 2) {
-            System.arraycopy(buffer, size - keepSilenceSamples, buffer, 0, keepSilenceSamples)
+            buffer.copyInto(buffer, 0, size - keepSilenceSamples, size)
             size = keepSilenceSamples
         }
         return null
@@ -68,7 +68,7 @@ class Segmenter(
 
     private fun append(frame: ShortArray, length: Int) {
         if (size + length > buffer.size) buffer = buffer.copyOf(max(buffer.size * 2, size + length))
-        System.arraycopy(frame, 0, buffer, size, length)
+        frame.copyInto(buffer, size, 0, length)
         size += length
     }
 }
