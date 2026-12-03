@@ -141,6 +141,26 @@ DPAPI for your Windows account (only that account can decrypt them). An environm
 * One long-lived PowerShell does the Windows-only work (encrypting keys, finding the app in front, reading text boxes),
   so it costs milliseconds, not a second, each time.
 
+## Is the download safe? (the "dangerous file" warning)
+
+Chrome and Windows SmartScreen warn about any `.exe`, `.msi`, `.jar` or `.bat` from a publisher they don't know, because the files are **not code-signed**. Typosaurus Voice is open source and built by GitHub Actions from this repository (`.github/workflows/desktop-windows.yml`), but a warning is expected until a signing certificate is added.
+
+Check what you downloaded before you run it:
+
+- **Checksum** – every build publishes `SHA256SUMS.txt`. In PowerShell: `Get-FileHash .\typosaurus-voice.jar -Algorithm SHA256` and compare it with the file.
+- **Provenance** – each file has a signed GitHub attestation proving which commit and workflow built it: `gh attestation verify .\typosaurus-voice.jar --repo Akash-Gunasekar/typosaurus`.
+- **Build it yourself** – `./gradlew -PdesktopOnly=true :desktop:packageUberJarForCurrentOS`.
+
+If you trust it, in Chrome choose *Keep*, and in SmartScreen *More info › Run anyway*. The app only talks to the AI provider whose key you saved, and keeps keys encrypted with Windows DPAPI.
+
+### Signing the Windows installer (SignPath Foundation, free for open source)
+
+1. Apply at <https://signpath.org/foundation> (needs a public repository with an OSI licence, which this one has: MIT).
+2. In SignPath create a project for this repository and an artifact configuration that signs the `.exe` and `.msi` in the zip; add a release signing policy.
+3. In GitHub › Settings › Secrets and variables › Actions add the secret `SIGNPATH_API_TOKEN` and the variables `SIGNPATH_ORGANIZATION_ID`, `SIGNPATH_PROJECT_SLUG` and `SIGNPATH_SIGNING_POLICY_SLUG`.
+
+From then on the workflow signs the installers automatically. The portable `.jar` and `.bat` are not signed.
+
 ## Run it
 
 You need JDK 17 or newer (`brew install openjdk@17` on a Mac).
