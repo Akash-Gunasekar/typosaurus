@@ -64,6 +64,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.EmojiEmotions
+import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.filled.KeyboardCapslock
 import androidx.compose.material.icons.filled.Lock
@@ -72,7 +73,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.text.style.TextOverflow
-import com.example.aikeyboard.ime.VoiceInput
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
+import com.example.aikeyboard.core.dictation.VoiceTemplate
+import com.example.aikeyboard.ime.DictationState
+import com.example.aikeyboard.ime.showsPanel
 import com.example.aikeyboard.ime.aiAllowed
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Icon
@@ -119,10 +125,20 @@ class KeyboardHandlers(
     val onOpenClipboard: () -> Unit,
     val onRemoveClip: (ClipItem) -> Unit,
     val onClearClips: () -> Unit,
-    /** Starts voice typing, or opens Settings when the microphone permission is still missing. */
+    /** Mic button: starts voice typing (or stops it when listening), or opens Settings when the microphone permission is missing. */
     val onStartVoice: () -> Unit,
+    /** Finish listening and insert; also fired when the mic button is released after a hold (push to talk). */
     val onStopVoice: () -> Unit,
     val onCancelVoice: () -> Unit,
+    val onVoiceRetry: () -> Unit,
+    val onVoiceTemplate: (VoiceTemplate) -> Unit,
+    val onVoiceUndo: () -> Unit,
+    val onVoiceAsSpoken: () -> Unit,
+    val onVoiceReshape: (VoiceTemplate) -> Unit,
+    val onVoiceDismiss: () -> Unit,
+    val onVoiceSettings: () -> Unit,
+    /** Back to the user's other keyboard (or the system keyboard picker). */
+    val onSwitchKeyboard: () -> Unit,
     /** Replace the word being typed with this suggestion. */
     val onSuggestion: (String) -> Unit,
 )
@@ -147,7 +163,7 @@ fun KeyboardScreen(
     actions: List<Action>,
     autoShift: Boolean,
     clips: List<ClipItem>,
-    voice: VoiceInput.State,
+    voice: DictationState,
     suggestions: List<String>,
     /** This field can get word suggestions (text field, not a password/email/URL, setting on, list loaded). */
     suggestionsAvailable: Boolean,
@@ -199,6 +215,7 @@ fun KeyboardScreen(
         showPanel -> 1
         runner is RunnerState.Applied -> 2
         pendingArg != null -> 3
+        voice is DictationState.Done -> 6
         suggestionsAvailable && showSuggestions && panel == Panel.Keys -> 5
         else -> 4
     }
@@ -231,6 +248,9 @@ fun KeyboardScreen(
                             onBack = { pendingArg = null },
                         )
                     }
+                    6 -> (voice as? DictationState.Done)?.let { done ->
+                        DictationBar(done, handlers.onVoiceUndo, handlers.onVoiceAsSpoken, handlers.onVoiceReshape, handlers.onVoiceDismiss)
+                    }
                     5 -> SuggestionBar(
                         suggestions,
                         onPick = handlers.onSuggestion,
@@ -242,7 +262,10 @@ fun KeyboardScreen(
                         online = online, settings = settings, voiceAllowed = voiceAllowed, active = panel,
                         onAction = ::runAction,
                         onPanel = ::toggle,
+                        listening = voice is DictationState.Listening,
                         onMic = { panel = Panel.Keys; handlers.onStartVoice() },
+                        onMicHoldRelease = handlers.onStopVoice,
+                        onSwitchKeyboard = handlers.onSwitchKeyboard,
                         onShowSuggestions = if (suggestionsAvailable) ({ panel = Panel.Keys; showSuggestions = true }) else null,
                     )
                 }
@@ -250,7 +273,7 @@ fun KeyboardScreen(
 
             // ---- keys, or a panel in their place -------------------------------------------
             val area = when {
-                voice !is VoiceInput.State.Idle -> 4
+                voice.showsPanel -> 4
                 panel == Panel.Emoji -> 1
                 panel == Panel.Clipboard -> 2
                 panel == Panel.AiMenu -> 3
@@ -266,7 +289,8 @@ fun KeyboardScreen(
             ) { which ->
             when {
                 which == 4 -> VoicePanel(
-                    panelHeight, voice, onStop = handlers.onStopVoice, onRetry = handlers.onStartVoice, onClose = handlers.onCancelVoice,
+                    panelHeight, voice, onStop = handlers.onStopVoice, onStart = handlers.onStartVoice, onRetry = handlers.onVoiceRetry,
+                    onCancel = handlers.onCancelVoice, onTemplate = handlers.onVoiceTemplate, onOpenSettings = handlers.onVoiceSettings,
                 )
                 which == 1 -> EmojiPanel(
                     panelHeight, onEmoji = { handlers.onKey(Key.Char(it)) },
@@ -450,7 +474,11 @@ private fun Toolbar(
     active: Panel,
     onAction: (Action) -> Unit,
     onPanel: (Panel) -> Unit,
+    listening: Boolean,
     onMic: () -> Unit,
+    /** Called when the mic button is released after being held, for push-to-talk. */
+    onMicHoldRelease: () -> Unit,
+    onSwitchKeyboard: () -> Unit,
     /** Switch to the word-suggestion strip; null where suggestions are not available. */
     onShowSuggestions: (() -> Unit)? = null,
 ) {
@@ -468,6 +496,8 @@ private fun Toolbar(
                 " $blockedReason", Modifier.weight(1f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
             )
+            // Banking and password screens: one tap back to the phone's own keyboard.
+            ToolIcon(Icons.Outlined.Keyboard, "Switch to my other keyboard", false, onSwitchKeyboard)
         } else {
             quickActions.forEach { a -> AiIconButton(a.icon, a.name, enabled = online) { onAction(a) } }
             if (!online) Icon(Icons.Default.CloudOff, "Offline", Modifier.padding(start = 6.dp).size(18.dp), tint = MaterialTheme.colorScheme.error)
@@ -476,7 +506,7 @@ private fun Toolbar(
         if (settings.toolbarEmoji) ToolIcon(Icons.Outlined.EmojiEmotions, "Emoji", active == Panel.Emoji) { onPanel(Panel.Emoji) }
         if (settings.toolbarClipboard) ToolIcon(Icons.Outlined.ContentPaste, "Clipboard", active == Panel.Clipboard) { onPanel(Panel.Clipboard) }
         ToolIcon(Icons.Default.MoreHoriz, "All AI shortcuts and settings", active == Panel.AiMenu) { onPanel(Panel.AiMenu) }
-        if (voiceAllowed) ToolIcon(Icons.Outlined.Mic, "Voice typing", false, onMic)
+        if (voiceAllowed) MicButton(listening, onMic, onMicHoldRelease)
     }
 }
 
@@ -491,6 +521,31 @@ private fun AiIconButton(icon: String, name: String, enabled: Boolean, onClick: 
         contentAlignment = Alignment.Center,
     ) { Text(icon, fontSize = 18.sp) }
 }
+
+/**
+ * Tap to start and tap again to finish, or hold while speaking and let go to finish (push to talk).
+ * Pressing starts at once, so no first words are lost; a hold longer than [HOLD_MS] makes the release the "done".
+ */
+@Composable
+private fun MicButton(listening: Boolean, onPress: () -> Unit, onHoldRelease: () -> Unit) {
+    val press by rememberUpdatedState(onPress)
+    val release by rememberUpdatedState(onHoldRelease)
+    Box(
+        Modifier.size(44.dp).clip(RoundedCornerShape(10.dp))
+            .background(if (listening) MaterialTheme.colorScheme.primary.copy(alpha = 0.2f) else Color.Transparent)
+            .pointerInput(Unit) {
+                detectTapGestures(onPress = {
+                    val down = System.currentTimeMillis()
+                    press()
+                    if (tryAwaitRelease() && System.currentTimeMillis() - down >= HOLD_MS) release()
+                })
+            }
+            .semantics(mergeDescendants = true) { onClick(label = "Start or finish voice typing") { press(); true } },
+        contentAlignment = Alignment.Center,
+    ) { Icon(Icons.Outlined.Mic, "Voice typing", tint = MaterialTheme.colorScheme.onSurface) }
+}
+
+private const val HOLD_MS = 450L
 
 @Composable
 private fun ToolIcon(icon: ImageVector, description: String, active: Boolean, onClick: () -> Unit) {

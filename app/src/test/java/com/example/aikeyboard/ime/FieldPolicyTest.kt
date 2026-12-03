@@ -37,4 +37,14 @@ class FieldPolicyTest {
         assertEquals(blocked(FieldPolicy.Reason.Locked), eval(text, unlocked = false))
         assertEquals(FieldPolicy.AiAllowed, eval(text, pkg = null))
     }
+
+    @Test fun passwordFieldsAndBankingAppsWantTheSystemKeyboard() {
+        assertEquals(true, FieldPolicy.wantsSystemKeyboard(blocked(FieldPolicy.Reason.Password)))
+        assertEquals(true, FieldPolicy.wantsSystemKeyboard(blocked(FieldPolicy.Reason.BlockedApp)))
+        assertEquals(true, FieldPolicy.wantsSystemKeyboard(eval(text, pkg = "com.snapwork.hdfc")))
+        // incognito, non-text and locked screens are not a reason to switch keyboards
+        assertEquals(false, FieldPolicy.wantsSystemKeyboard(blocked(FieldPolicy.Reason.Incognito)))
+        assertEquals(false, FieldPolicy.wantsSystemKeyboard(blocked(FieldPolicy.Reason.NonText)))
+        assertEquals(false, FieldPolicy.wantsSystemKeyboard(FieldPolicy.AiAllowed))
+    }
 }

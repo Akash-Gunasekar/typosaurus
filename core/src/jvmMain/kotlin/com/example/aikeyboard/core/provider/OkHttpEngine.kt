@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -28,6 +29,21 @@ class OkHttpEngine(private val client: OkHttpClient = defaultClient()) : HttpEng
             if (!res.isSuccessful) throw httpError(res.code, text, res.header("Retry-After"))
             text
         }
+
+    override suspend fun upload(url: String, headers: Map<String, String>, fields: Map<String, String>, file: FilePart): String {
+        val form = MultipartBody.Builder().setType(MultipartBody.FORM).apply {
+            fields.forEach { (k, v) -> addFormDataPart(k, v) }
+            addFormDataPart(file.field, file.filename, file.bytes.toRequestBody(file.contentType.toMediaType()))
+        }.build()
+        val request = Request.Builder().url(url)
+            .apply { headers.forEach { (k, v) -> header(k, v) } }
+            .post(form).build()
+        return execute(request).use { res ->
+            val text = withContext(Dispatchers.IO) { res.body?.string().orEmpty() }
+            if (!res.isSuccessful) throw httpError(res.code, text, res.header("Retry-After"))
+            text
+        }
+    }
 
     override fun sse(url: String, headers: Map<String, String>, body: String): Flow<String> = flow {
         val call = client.newCall(request(url, headers, body))

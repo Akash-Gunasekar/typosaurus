@@ -13,7 +13,17 @@ interface HttpEngine {
 
     /** JSON POST that emits the payload of each server-sent-event `data:` line. */
     fun sse(url: String, headers: Map<String, String>, body: String): Flow<String>
+
+    /**
+     * multipart/form-data POST of text [fields] plus one file; returns the response body. Used for speech
+     * transcription. Not every platform implements it (iOS keyboards cannot record audio), hence the default.
+     */
+    suspend fun upload(url: String, headers: Map<String, String>, fields: Map<String, String>, file: FilePart): String =
+        throw LlmException(LlmException.Kind.Config, "Voice upload isn't available on this platform")
 }
+
+/** One file in a multipart upload. The bytes stay in memory; nothing is written to disk. */
+class FilePart(val field: String, val filename: String, val contentType: String, val bytes: ByteArray)
 
 /** Platform default (OkHttp / Darwin) with the keyboard's timeouts. */
 expect fun defaultHttpEngine(): HttpEngine

@@ -15,6 +15,9 @@ class TextController(private val ic: () -> InputConnection?) : TextPort {
 
     override fun beforeCursor(n: Int): String? = ic()?.getTextBeforeCursor(n, 0)?.toString()
 
+    /** Some text in the field is selected. */
+    fun hasSelection(): Boolean = ic()?.getSelectedText(0)?.isNotEmpty() == true
+
     override fun deleteBefore(count: Int) { ic()?.deleteSurroundingText(count, 0) }
 
     override fun capture(maxChars: Int): Captured? {

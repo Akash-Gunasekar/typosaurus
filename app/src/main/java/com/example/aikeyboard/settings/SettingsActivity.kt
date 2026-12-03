@@ -39,6 +39,7 @@ import com.example.aikeyboard.settings.screens.PrivacyScreen
 import com.example.aikeyboard.settings.screens.ProviderScreen
 import com.example.aikeyboard.settings.screens.ProvidersScreen
 import com.example.aikeyboard.settings.screens.TriggersScreen
+import com.example.aikeyboard.settings.screens.VoiceScreen
 
 class SettingsActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -97,6 +98,7 @@ class SettingsActivity : ComponentActivity() {
                         }
                         composable("triggers") { TriggersScreen(vm, nav) }
                         composable("keyboard") { KeyboardPrefsScreen(vm, nav) }
+                        composable("voice") { VoiceScreen(vm, nav) }
                         composable("privacy") { PrivacyScreen(vm, nav) }
                         composable("diagnostics") { DiagnosticsScreen(vm, nav) }
                         composable("about") { AboutScreen(nav) }

@@ -2,6 +2,7 @@ package com.example.aikeyboard
 
 import android.app.Application
 import android.content.Context
+import com.example.aikeyboard.core.dictation.DictationPipeline
 import com.example.aikeyboard.core.provider.ProviderRegistry
 import com.example.aikeyboard.core.provider.ResilientStreamer
 import com.example.aikeyboard.core.runner.ActionRunner
@@ -30,6 +31,9 @@ class AppGraph(context: Context) {
     val streamer = ResilientStreamer(registry)
     val clipboard = ClipboardHelper(context)
     val metrics = MetricsStore(context, appScope, { settings.settings.value.usageStats })
+
+    /** Speech to text and polish for voice typing; shares providers, keys and metrics with the shortcuts. */
+    fun newPipeline() = DictationPipeline({ id, model -> registry.transcriber(id, model) }, streamer, { settings.settings.value }, metrics)
 
     fun newRunner(scope: CoroutineScope, text: TextPort, clip: ClipboardPort = clipboard) =
         ActionRunner(scope, text, streamer, settings, clip, metrics = metrics)

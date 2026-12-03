@@ -3,6 +3,7 @@ package com.example.aikeyboard.ime
 import android.content.Intent
 import android.inputmethodservice.InputMethodService
 import android.os.SystemClock
+import android.view.inputmethod.InputMethodManager
 import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
@@ -26,6 +27,7 @@ import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import com.example.aikeyboard.core.dictation.DictationActions
 import com.example.aikeyboard.core.runner.ActionRunner
 import com.example.aikeyboard.core.runner.MetricEvent
 import com.example.aikeyboard.data.DeviceState
@@ -77,9 +79,12 @@ class AiKeyboardService : InputMethodService(), LifecycleOwner, ViewModelStoreOw
     private var suggester: WordSuggester? = null
     private var suggestionsAllowed = false
     private lateinit var clips: ClipboardHistory
-    private lateinit var voice: VoiceInput
+    private lateinit var dictation: DictationController
     private lateinit var online: StateFlow<Boolean>
     private lateinit var fieldPolicy: StateFlow<FieldPolicy>
+    /** The last time we handed a sensitive app over to the user's other keyboard, so choosing us again there sticks. */
+    private var lastHandOverPackage: String? = null
+    private var lastHandOverAt = 0L
     /** Service creation time; cleared once the first keyboard frame has been measured. */
     private var createdAt: Long? = null
 
@@ -93,7 +98,13 @@ class AiKeyboardService : InputMethodService(), LifecycleOwner, ViewModelStoreOw
         text = TextController { currentInputConnection }
         runner = appGraph.newRunner(scope, text)
         clips = ClipboardHistory(this) { appGraph.settings.settings.value.clipboardHistory }.also { it.start() }
-        voice = VoiceInput(this, ::commitDictation)
+        dictation = DictationController(
+            context = this, scope = scope, text = text, graph = appGraph,
+            packageName = { editor.value?.packageName },
+            aiAllowed = { fieldPolicy.value.aiAllowed },
+            // Text was selected, so what was said is an instruction for it: run it like any shortcut (preview, accept, undo).
+            onVoiceEdit = { spoken -> runner.run(DictationActions.voiceEdit, spoken) },
+        )
         // The bundled word list (30k words) loads off the main thread; suggestions start once it is ready.
         scope.launch {
             suggester = withContext(Dispatchers.IO) {
@@ -141,8 +152,16 @@ class AiKeyboardService : InputMethodService(), LifecycleOwner, ViewModelStoreOw
             onRemoveClip = clips::remove,
             onClearClips = clips::clear,
             onStartVoice = ::startVoice,
-            onStopVoice = voice::stop,
-            onCancelVoice = voice::cancel,
+            onStopVoice = dictation::stop,
+            onCancelVoice = dictation::cancel,
+            onVoiceRetry = dictation::retry,
+            onVoiceTemplate = dictation::setTemplate,
+            onVoiceUndo = dictation::undo,
+            onVoiceAsSpoken = dictation::asSpoken,
+            onVoiceReshape = dictation::reshape,
+            onVoiceDismiss = dictation::dismiss,
+            onVoiceSettings = { openSettings("voice") },
+            onSwitchKeyboard = ::switchKeyboard,
             onSuggestion = ::pickSuggestion,
         )
         return ComposeView(this).apply {
@@ -161,7 +180,7 @@ class AiKeyboardService : InputMethodService(), LifecycleOwner, ViewModelStoreOw
                 val isOnline by online.collectAsState()
                 val shift by autoShift.collectAsState()
                 val clipItems by clips.items.collectAsState()
-                val voiceState by voice.state.collectAsState()
+                val voiceState by dictation.state.collectAsState()
                 val words by suggestions.collectAsState()
                 val wordsAvailable by suggestionsAvailable.collectAsState()
                 KeyboardTheme(cfg) {
@@ -182,6 +201,7 @@ class AiKeyboardService : InputMethodService(), LifecycleOwner, ViewModelStoreOw
         if (!restarting) runner.cancel()
         unlocked.value = DeviceState.isUserUnlocked(this)
         editor.value = Editor(info.inputType, info.imeOptions, info.packageName)
+        maybeHandOver(info)
         suggestionsAllowed = suggestionsAllowedIn(info)
         refreshSuggestions()
         updateAutoShift(info)
@@ -191,7 +211,7 @@ class AiKeyboardService : InputMethodService(), LifecycleOwner, ViewModelStoreOw
 
     override fun onFinishInputView(finishingInput: Boolean) {
         runner.cancel() // never keep streaming into a closed or different field
-        voice.cancel()  // nor keep the microphone open
+        dictation.cancel()  // nor keep the microphone open, or type a late result into another field
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
         super.onFinishInputView(finishingInput)
@@ -209,7 +229,7 @@ class AiKeyboardService : InputMethodService(), LifecycleOwner, ViewModelStoreOw
     override fun onDestroy() {
         scope.cancel()
         clips.stop()
-        voice.destroy()
+        dictation.destroy()
         viewModelStore.clear()
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
         super.onDestroy()
@@ -260,9 +280,37 @@ class AiKeyboardService : InputMethodService(), LifecycleOwner, ViewModelStoreOw
         requestHideSelf(0)
     }
 
+    /**
+     * Banking and password-manager apps (and any password field) are better served by the phone's own keyboard:
+     * hand over to the keyboard used before this one. If the user picks Typosaurus again in the same app within
+     * two minutes, that choice is respected and we stay.
+     */
+    private fun maybeHandOver(info: EditorInfo) {
+        scope.launch {
+            graph.settings.awaitLoaded()
+            val cfg = graph.settings.settings.value
+            if (!cfg.handOverInSensitiveApps) return@launch
+            val policy = FieldPolicy.evaluate(info.inputType, info.imeOptions, info.packageName, cfg.blockedPackages, unlocked.value)
+            if (!FieldPolicy.wantsSystemKeyboard(policy)) return@launch
+            val pkg = info.packageName
+            val now = SystemClock.elapsedRealtime()
+            if (lastHandOverPackage == pkg && now - lastHandOverAt < 120_000) return@launch
+            // Needs another keyboard to have been in use before this one; otherwise it simply returns false.
+            if (switchToPreviousInputMethod()) {
+                lastHandOverPackage = pkg
+                lastHandOverAt = now
+            }
+        }
+    }
+
+    /** The keyboard button shown where AI is off: back to the previous keyboard, or the system picker. */
+    private fun switchKeyboard() {
+        if (!switchToPreviousInputMethod()) getSystemService(InputMethodManager::class.java)?.showInputMethodPicker()
+    }
+
     /** A keyboard can't show the permission dialog itself, so the first tap sends the user to Settings. */
     private fun startVoice() {
-        if (voice.hasPermission()) voice.start() else openSettings("keyboard", requestMic = true)
+        if (dictation.hasPermission()) dictation.toggle() else openSettings("keyboard", requestMic = true)
     }
 
     /** Text fields only; never in password fields or where the app asked for no suggestions. */
@@ -296,11 +344,5 @@ class AiKeyboardService : InputMethodService(), LifecycleOwner, ViewModelStoreOw
         if (typed.isNotEmpty()) text.deleteBefore(typed.length)
         text.commit("$word ")
         refreshSuggestions()
-    }
-
-    private fun commitDictation(spoken: String) {
-        val before = text.beforeCursor(1)
-        val sep = if (before.isNullOrEmpty() || before.last().isWhitespace()) "" else " "
-        text.commit(sep + spoken)
     }
 }

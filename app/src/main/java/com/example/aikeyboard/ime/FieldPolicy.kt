@@ -18,12 +18,27 @@ sealed interface FieldPolicy {
     }
 
     companion object {
-        /** Starter blocklist (password managers, authenticators); users extend it in Settings > Privacy. */
-        val DEFAULT_BLOCKED_PACKAGES = setOf(
+        /** Password managers and authenticators. */
+        private val SECRETS_APPS = setOf(
             "com.x8bit.bitwarden", "com.bitwarden.authenticator", "com.agilebits.onepassword",
             "com.lastpass.lpandroid", "com.google.android.apps.authenticator2",
             "com.authy.authy", "com.keepersecurity.passwordmanager",
         )
+
+        /** A starter list of popular banking and payment apps; add yours in Settings > Privacy. */
+        val BANKING_APPS = setOf(
+            "com.sbi.lotusintouch", "com.snapwork.hdfc", "com.csam.icici.bank.imobile", "com.axis.mobile",
+            "com.msf.kbank.mobile", "com.phonepe.app", "com.google.android.apps.nbu.paisa.user",
+            "net.one97.paytm", "in.org.npci.upiapp", "com.paypal.android.p2pmobile",
+            "com.chase.sig.android", "com.infonow.bofa", "com.wf.wellsfargomobile",
+        )
+
+        /** Starter blocklist: AI is off and, if the user allows it, the keyboard hands over to their other one. */
+        val DEFAULT_BLOCKED_PACKAGES = SECRETS_APPS + BANKING_APPS
+
+        /** Password fields and blocked (banking, password-manager) apps are where the system keyboard belongs. */
+        fun wantsSystemKeyboard(policy: FieldPolicy): Boolean =
+            policy is AiBlocked && (policy.reason == Reason.Password || policy.reason == Reason.BlockedApp)
 
         fun from(info: EditorInfo, userBlocked: Set<String>, unlocked: Boolean = true): FieldPolicy =
             evaluate(info.inputType, info.imeOptions, info.packageName, userBlocked, unlocked)

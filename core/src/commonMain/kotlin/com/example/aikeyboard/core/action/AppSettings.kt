@@ -1,6 +1,8 @@
 package com.example.aikeyboard.core.action
 
+import com.example.aikeyboard.core.dictation.DictationSettings
 import com.example.aikeyboard.core.provider.ModelQuirks
+import com.example.aikeyboard.core.theme.Palettes
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -20,12 +22,16 @@ data class AppSettings(
     /** Keep content-free latency / undo counters on this device (Settings › Diagnostics). */
     val usageStats: Boolean = true,
     val blockedPackages: Set<String> = emptySet(),
+    /** In password fields and blocked apps (banking...), switch to the user's previous keyboard instead of typing here. */
+    val handOverInSensitiveApps: Boolean = true,
 
     /** providerId -> base URL override (Custom, Ollama, self-hosted gateways). */
     val baseUrls: Map<String, String> = emptyMap(),
     /** "providerId:model" -> parameter quirks. */
     val modelQuirks: Map<String, ModelQuirks> = emptyMap(),
 
+    /** The desktop app's colour palette (id from [Palettes]), in light and dark. The Android keyboard keeps its own theme. */
+    val palette: String = Palettes.DEFAULT_ID,
     val theme: Theme = Theme.System,
     /** Accent in dark mode (light mode always uses slate blue). */
     val accentColor: Long = NEON_TEAL,
@@ -45,6 +51,8 @@ data class AppSettings(
     val toolbarEmoji: Boolean = true,
     val toolbarClipboard: Boolean = true,
     val toolbarVoice: Boolean = true,
+    /** AI dictation: transcription, polish, dictionary, snippets (Settings › Voice). */
+    val dictation: DictationSettings = DictationSettings(),
     /** Keep text copied while this keyboard is active in an in-memory list (never saved, never sent). */
     val clipboardHistory: Boolean = true,
     val onboardingDone: Boolean = false,
