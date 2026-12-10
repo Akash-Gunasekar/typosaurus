@@ -141,7 +141,7 @@ Chrome and Windows SmartScreen warn about any `.exe`, `.msi`, `.jar` or `.bat` f
 
 Check what you downloaded before you run it:
 
-- **Checksum** – every build publishes `SHA256SUMS.txt`. In PowerShell: `Get-FileHash .\typosaurus-voice.jar -Algorithm SHA256` and compare it with the file.
+- **Checksum** – every build publishes `SHA256SUMS.txt` (on a release it is called `SHA256SUMS-windows.txt`). In PowerShell: `Get-FileHash .\typosaurus-voice.jar -Algorithm SHA256` and compare it with the file.
 - **Provenance** – each file has a signed GitHub attestation proving which commit and workflow built it: `gh attestation verify .\typosaurus-voice.jar --repo Akash-Gunasekar/typosaurus`.
 - **Build it yourself** – `./gradlew -PdesktopOnly=true :desktop:packageUberJarForCurrentOS`.
 

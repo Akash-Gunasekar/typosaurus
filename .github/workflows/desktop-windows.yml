@@ -62,8 +62,17 @@ jobs:
         with:
           name: typosaurus-voice-windows
           path: dist/*
+      # The Android job in ci.yml creates the release and usually finishes later, so wait for it; create the
+      # release only if it never appears. The checksum file gets its own name so it can't replace Android's.
       - name: Attach to the release (tags only)
         if: startsWith(github.ref, 'refs/tags/')
         shell: bash
-        run: gh release upload "${{ github.ref_name }}" dist/*.exe dist/*.msi dist/typosaurus-voice.jar dist/SHA256SUMS.txt --clobber
-        env: { GH_TOKEN: "${{ github.token }}" }
+        env: { GH_TOKEN: "${{ github.token }}", TAG: "${{ github.ref_name }}" }
+        run: |
+          for i in $(seq 1 60); do
+            gh release view "$TAG" > /dev/null 2>&1 && break
+            echo "Waiting for release $TAG ($i/60)"; sleep 30
+          done
+          gh release view "$TAG" > /dev/null 2>&1 || gh release create "$TAG" --title "Typosaurus $TAG" --generate-notes
+          cp dist/SHA256SUMS.txt dist/SHA256SUMS-windows.txt
+          gh release upload "$TAG" dist/*.exe dist/*.msi dist/typosaurus-voice.jar dist/SHA256SUMS-windows.txt --clobber
