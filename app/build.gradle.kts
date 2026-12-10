@@ -13,8 +13,8 @@ android {
         applicationId = "com.example.aikeyboard"
         minSdk = 28
         targetSdk = 35
-        versionCode = 4
-        versionName = "1.1.2"
+        versionCode = 5
+        versionName = "1.1.3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Only ship English resources; drops the dozens of translations bundled by AndroidX libraries.
         resourceConfigurations += listOf("en")
