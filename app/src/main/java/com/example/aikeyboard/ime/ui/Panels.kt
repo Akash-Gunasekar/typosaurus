@@ -186,6 +186,13 @@ private fun Tile(icon: String, label: String, enabled: Boolean, modifier: Modifi
     }
 }
 
+/** Height of the voice panel: much shorter than the keys, so it reads as hands-free rather than something to hold. */
+val VoicePanelHeight = 124.dp
+
+/**
+ * Listening, working and error states in a short strip that takes the place of the keys. Templates are
+ * left out here; the bar shown after inserting offers them.
+ */
 @Composable
 fun VoicePanel(
     height: Dp,
@@ -194,66 +201,63 @@ fun VoicePanel(
     onStart: () -> Unit,
     onRetry: () -> Unit,
     onCancel: () -> Unit,
-    onTemplate: (VoiceTemplate) -> Unit,
     onOpenSettings: () -> Unit,
 ) {
+    val faint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
     Column(Modifier.fillMaxWidth().height(height).padding(horizontal = 16.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         when (state) {
             is DictationState.Listening -> {
                 val seconds = state.elapsedMs / 1000
-                Text(
-                    when {
-                        state.editing -> "✏️ Say how to change the selected text"
-                        state.partial.isNotEmpty() -> state.partial
-                        else -> "Listening…  ${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}"
-                    },
-                    textAlign = TextAlign.Center, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    TextButton(onClick = onCancel) { Text("Cancel") }
-                    val pulse by animateFloatAsState(1f + state.level * 0.3f, label = "mic")
-                    Box(
-                        Modifier.size(56.dp).scale(pulse).clip(CircleShape).background(MaterialTheme.colorScheme.primary).clickable(onClick = onStop),
-                        contentAlignment = Alignment.Center,
-                    ) { Icon(Icons.Default.Stop, "Stop and insert", tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(30.dp)) }
-                    Spacer(Modifier.width(64.dp)) // keeps the stop button centred against Cancel
-                }
-                if (height >= 200.dp) {
-                    Spacer(Modifier.height(4.dp))
+                val clock = "${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}"
+                if (state.partial.isNotEmpty() && !state.editing) {
+                    Text(state.partial, textAlign = TextAlign.Center, fontSize = 15.sp, lineHeight = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                } else {
                     Text(
-                        if (state.ai) "Keeps listening · tap ■ to insert · Cancel to discard"
-                        else "Phone recogniser · tap ■ to insert · for better accuracy add a Groq key",
+                        if (state.editing) "✏️ Say how to change the selected text" else "Listening…  $clock",
+                        textAlign = TextAlign.Center, fontSize = 15.sp, lineHeight = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        if (state.ai) "Keeps listening through pauses · tap ■ to insert"
+                        else "Phone recogniser · tap ■ to insert · add a Groq key for better accuracy",
                         Modifier.clickable(enabled = !state.ai, onClick = onOpenSettings),
-                        textAlign = TextAlign.Center, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                        textAlign = TextAlign.Center, fontSize = 11.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = faint,
                     )
                 }
-                // Templates need room; on the smallest key heights the panel shows just the mic.
-                if (!state.editing && height >= 190.dp) {
-                    Spacer(Modifier.height(6.dp))
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        items(VoiceTemplates.all) { t ->
-                            FilterChip(selected = t.id == state.template.id, onClick = { onTemplate(t) }, label = { Text("${t.icon} ${t.name}", fontSize = 12.sp) })
-                        }
-                    }
+                Spacer(Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    TextButton(onClick = onCancel, Modifier.width(88.dp)) { Text("Cancel") }
+                    val pulse by animateFloatAsState(1f + state.level * 0.25f, label = "mic")
+                    Box(
+                        Modifier.size(52.dp).scale(pulse).clip(CircleShape).background(MaterialTheme.colorScheme.primary).clickable(onClick = onStop),
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(Icons.Default.Stop, "Stop and insert", tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(28.dp)) }
+                    // Same width as Cancel so the stop button stays centred.
+                    Text("Hands-free", Modifier.width(88.dp), fontSize = 11.sp, textAlign = TextAlign.Center, color = faint, maxLines = 1)
                 }
             }
             is DictationState.Working -> {
-                CircularProgressIndicator(Modifier.size(32.dp))
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    if (state.stage == DictationState.Working.Stage.Transcribing) "Transcribing…" else "Polishing…",
-                    fontSize = 16.sp,
-                )
-                TextButton(onClick = onCancel) { Text("Cancel") }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    CircularProgressIndicator(Modifier.size(28.dp))
+                    Text(
+                        when {
+                            state.stage == DictationState.Working.Stage.Transcribing -> "Transcribing…"
+                            state.editing -> "Editing the selection…"
+                            else -> "Polishing…"
+                        },
+                        fontSize = 15.sp,
+                    )
+                    TextButton(onClick = onCancel) { Text("Cancel") }
+                }
             }
             is DictationState.Error -> {
-                Text(state.message, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.error, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    state.message, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.error,
+                    fontSize = 14.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(
-                        Modifier.size(52.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary).clickable(onClick = if (state.canRetry) onRetry else onStart),
+                        Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary).clickable(onClick = if (state.canRetry) onRetry else onStart),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
@@ -262,8 +266,8 @@ fun VoicePanel(
                         )
                     }
                     if (state.openSettings) OutlinedButton(onClick = onOpenSettings) { Text("Settings") }
+                    TextButton(onClick = onCancel) { Text("Back to keyboard") }
                 }
-                TextButton(onClick = onCancel) { Text("Back to keyboard") }
             }
             DictationState.Idle, is DictationState.Done -> Unit
         }
@@ -286,8 +290,9 @@ fun DictationBar(
                 item { Text(note, Modifier.widthIn(max = 190.dp), fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.error) }
                 item { AssistChip(onClick = { onReshape(state.template) }, label = { Text("Retry AI") }) }
             }
-            if (state.enhanced) item { AssistChip(onClick = onAsSpoken, label = { Text("As spoken") }) }
-            items(VoiceTemplates.all.filter { it.id != state.template.id }) { t ->
+            if (state.edited) item { Text("Selection edited", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)) }
+            if (state.enhanced && !state.edited) item { AssistChip(onClick = onAsSpoken, label = { Text("As spoken") }) }
+            if (!state.edited) items(VoiceTemplates.all.filter { it.id != state.template.id }) { t ->
                 AssistChip(onClick = { onReshape(t) }, label = { Text("${t.icon} ${t.name}") })
             }
         }

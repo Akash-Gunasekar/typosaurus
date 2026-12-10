@@ -27,7 +27,6 @@ import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
-import com.example.aikeyboard.core.dictation.DictationActions
 import com.example.aikeyboard.core.runner.ActionRunner
 import com.example.aikeyboard.core.runner.MetricEvent
 import com.example.aikeyboard.data.DeviceState
@@ -102,8 +101,6 @@ class AiKeyboardService : InputMethodService(), LifecycleOwner, ViewModelStoreOw
             context = this, scope = scope, text = text, graph = appGraph,
             packageName = { editor.value?.packageName },
             aiAllowed = { fieldPolicy.value.aiAllowed },
-            // Text was selected, so what was said is an instruction for it: run it like any shortcut (preview, accept, undo).
-            onVoiceEdit = { spoken -> runner.run(DictationActions.voiceEdit, spoken) },
         )
         // The bundled word list (30k words) loads off the main thread; suggestions start once it is ready.
         scope.launch {
@@ -155,7 +152,6 @@ class AiKeyboardService : InputMethodService(), LifecycleOwner, ViewModelStoreOw
             onStopVoice = dictation::stop,
             onCancelVoice = dictation::cancel,
             onVoiceRetry = dictation::retry,
-            onVoiceTemplate = dictation::setTemplate,
             onVoiceUndo = dictation::undo,
             onVoiceAsSpoken = dictation::asSpoken,
             onVoiceReshape = dictation::reshape,
@@ -199,6 +195,8 @@ class AiKeyboardService : InputMethodService(), LifecycleOwner, ViewModelStoreOw
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         if (!restarting) runner.cancel()
+        text.selStart = minOf(info.initialSelStart, info.initialSelEnd)
+        text.selEnd = maxOf(info.initialSelStart, info.initialSelEnd)
         unlocked.value = DeviceState.isUserUnlocked(this)
         editor.value = Editor(info.inputType, info.imeOptions, info.packageName)
         maybeHandOver(info)
@@ -222,6 +220,8 @@ class AiKeyboardService : InputMethodService(), LifecycleOwner, ViewModelStoreOw
         candidatesStart: Int, candidatesEnd: Int,
     ) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        text.selStart = minOf(newSelStart, newSelEnd)
+        text.selEnd = maxOf(newSelStart, newSelEnd)
         currentInputEditorInfo?.let(::updateAutoShift)
         refreshSuggestions() // fires after every edit and cursor move
     }
@@ -310,7 +310,7 @@ class AiKeyboardService : InputMethodService(), LifecycleOwner, ViewModelStoreOw
 
     /** A keyboard can't show the permission dialog itself, so the first tap sends the user to Settings. */
     private fun startVoice() {
-        if (dictation.hasPermission()) dictation.toggle() else openSettings("keyboard", requestMic = true)
+        if (dictation.hasPermission()) dictation.start() else openSettings("keyboard", requestMic = true)
     }
 
     /** Text fields only; never in password fields or where the app asked for no suggestions. */

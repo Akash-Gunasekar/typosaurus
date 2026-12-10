@@ -13,7 +13,6 @@ import com.example.aikeyboard.core.dictation.DictationSettings
 import com.example.aikeyboard.core.dictation.PersonalDictionary
 import com.example.aikeyboard.core.dictation.Pcm
 import com.example.aikeyboard.core.dictation.Polished
-import com.example.aikeyboard.core.dictation.SpokenText
 import com.example.aikeyboard.core.dictation.VoiceTemplate
 import com.example.aikeyboard.core.dictation.VoiceTemplates
 import com.example.aikeyboard.core.dictation.Wav
@@ -56,6 +55,8 @@ sealed interface DictationState {
         val template: VoiceTemplate,
         val enhanced: Boolean,
         val note: String?,
+        /** The selected text was edited by voice: Undo brings it back; nothing to re-shape. */
+        val edited: Boolean = false,
     ) : DictationState
 
     data class Error(
@@ -73,7 +74,8 @@ val DictationState.showsPanel: Boolean
 /**
  * Voice typing, end to end. Records speech (or uses the phone's recogniser), has it transcribed, polishes the
  * text with the user's AI provider and types it into the field, then offers Undo, "as spoken" and
- * re-shaping with other templates. With text selected, speech becomes an edit instruction instead.
+ * re-shaping with other templates. With text selected, speech becomes an edit instruction instead and the
+ * edited text replaces the selection. Listening ends only when the user taps ■ or Cancel.
  * Main thread only. Audio is held in memory just until it has been transcribed.
  */
 class DictationController(
@@ -84,18 +86,20 @@ class DictationController(
     private val packageName: () -> String?,
     /** AI is allowed in this field (not blocked, locked, password or incognito). */
     private val aiAllowed: () -> Boolean,
-    /** Called with the spoken instruction when text was selected; the host runs it as an edit. */
-    private val onVoiceEdit: (String) -> Unit,
 ) {
     private class Session(
         val ai: Boolean,
         val fieldAi: Boolean,
-        val editing: Boolean,
+        /** Text selected when the mic was tapped: what is said edits it. */
+        val selection: TextController.Selection?,
         val category: AppCategory,
         var template: VoiceTemplate,
-    )
+    ) {
+        val editing get() = selection != null
+    }
 
-    private class Inserted(val text: String)
+    /** [replaced] is the selection a voice edit replaced, so Undo can put it back. */
+    private class Inserted(val text: String, val replaced: String? = null)
 
     private val _state = MutableStateFlow<DictationState>(DictationState.Idle)
     val state: StateFlow<DictationState> = _state
@@ -115,13 +119,13 @@ class DictationController(
     fun hasPermission(): Boolean =
         ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
-    /** Mic button: start, or finish when already listening. */
-    fun toggle() { if (_state.value is DictationState.Listening) stop() else start() }
-
+    /** Mic button: starts listening; while listening it does nothing, so only ■ or Cancel ends it. */
     fun start() {
         if (starting || _state.value is DictationState.Working || _state.value is DictationState.Listening) return
         starting = true
         dismissJob?.cancel()
+        // Read the selection now, before anything else can move the cursor.
+        val selected = text.selection()
         scope.launch {
             try {
                 graph.settings.awaitLoaded()
@@ -129,7 +133,7 @@ class DictationController(
                 val fieldAi = aiAllowed()
                 val s = Session(
                     ai = fieldAi && chooseAi(d), fieldAi = fieldAi,
-                    editing = d.commandMode && fieldAi && text.hasSelection(),
+                    selection = selected?.takeIf { d.commandMode && fieldAi },
                     category = AppCategories.of(packageName()), template = VoiceTemplates.find(d.template),
                 )
                 session = s
@@ -161,7 +165,7 @@ class DictationController(
         val startedAt = SystemClock.elapsedRealtime()
         _state.value = DictationState.Listening(editing = s.editing, template = s.template)
         recorder.start(
-            silenceStopMs = d.silenceStopMs, maxSeconds = d.maxRecordingSeconds,
+            silenceStopMs = 0, maxSeconds = d.maxRecordingSeconds,
             onLevel = { level ->
                 (_state.value as? DictationState.Listening)?.let {
                     _state.value = it.copy(level = level, elapsedMs = SystemClock.elapsedRealtime() - startedAt)
@@ -251,11 +255,21 @@ class DictationController(
 
     private suspend fun handleTranscript(raw: String, s: Session) {
         val d = graph.settings.settings.value.dictation
-        if (s.editing) {
-            // Speech is an instruction for the selected text; the normal shortcut runner previews and applies it.
-            val entries = PersonalDictionary.parse(d.dictionary)
-            _state.value = DictationState.Idle
-            onVoiceEdit(SpokenText.clean(PersonalDictionary.applyReplacements(raw, entries)))
+        s.selection?.let { sel ->
+            // Speech is an instruction for the selected text; the edited text replaces it straight away.
+            _state.value = DictationState.Working(DictationState.Working.Stage.Polishing, editing = true)
+            val edited = pipeline.voiceEdit(raw, sel.text)
+            if (!edited.enhanced) {
+                _state.value = DictationState.Error(edited.note ?: "Couldn't make that edit — try again")
+                return
+            }
+            if (!text.replaceSelection(sel, edited.text)) {
+                _state.value = DictationState.Error("The selected text changed — select it again and retry")
+                return
+            }
+            inserted = Inserted(edited.text, replaced = sel.text)
+            _state.value = DictationState.Done(raw, edited.text, s.template, enhanced = true, note = null, edited = true)
+            scheduleDismiss()
             return
         }
         if (!s.fieldAi) { // AI is off in this field: type what was heard, cleaned up on the phone only
@@ -314,6 +328,7 @@ class DictationController(
         val i = inserted ?: return dismiss()
         if (text.beforeCursor(i.text.length) == i.text) {
             text.deleteBefore(i.text.length)
+            i.replaced?.let(text::commit)
             inserted = null
             dismiss()
         } else {
@@ -324,12 +339,14 @@ class DictationController(
     /** Swap the inserted text for what was literally heard (no AI). */
     fun asSpoken() {
         val d = _state.value as? DictationState.Done ?: return
+        if (d.edited) return
         swap(Polished(pipeline.asSpoken(d.raw), enhanced = false), d.raw, d.template)
     }
 
     /** Re-shape the same transcript with another template (notes, to-do list, email…), without recording again. */
     fun reshape(template: VoiceTemplate) {
         val d = _state.value as? DictationState.Done ?: return
+        if (d.edited) return
         val s = session ?: return
         dismissJob?.cancel()
         _state.value = DictationState.Working(DictationState.Working.Stage.Polishing)

@@ -15,8 +15,47 @@ class TextController(private val ic: () -> InputConnection?) : TextPort {
 
     override fun beforeCursor(n: Int): String? = ic()?.getTextBeforeCursor(n, 0)?.toString()
 
-    /** Some text in the field is selected. */
-    fun hasSelection(): Boolean = ic()?.getSelectedText(0)?.isNotEmpty() == true
+    /** Selection range reported by the host through onUpdateSelection; apps that can't return selected text still report it. */
+    var selStart = -1
+    var selEnd = -1
+
+    class Selection(val start: Int, val end: Int, val text: String)
+
+    /** The selected text and where it is, or null when nothing is selected. */
+    fun selection(): Selection? {
+        val conn = ic() ?: return null
+        val ex = conn.getExtractedText(ExtractedTextRequest(), 0)
+        var start = selStart
+        var end = selEnd
+        if (ex != null && ex.selectionEnd != ex.selectionStart) {
+            start = ex.startOffset + minOf(ex.selectionStart, ex.selectionEnd)
+            end = ex.startOffset + maxOf(ex.selectionStart, ex.selectionEnd)
+        }
+        if (start < 0 || end <= start) return null
+        val selected = conn.getSelectedText(0)?.toString()?.takeIf { it.isNotEmpty() }
+            ?: ex?.text?.toString()?.let { t ->
+                val s = start - ex.startOffset
+                val e = end - ex.startOffset
+                if (s >= 0 && e <= t.length) t.substring(s, e) else null
+            }
+            ?: return null
+        return if (selected.isBlank()) null else Selection(start, end, selected)
+    }
+
+    /** Replaces [sel] with [result] if that text is still there; the cursor ends after [result]. */
+    fun replaceSelection(sel: Selection, result: String): Boolean {
+        val conn = ic() ?: return false
+        conn.finishComposingText()
+        conn.beginBatchEdit()
+        try {
+            conn.setSelection(sel.start, sel.end)
+            val now = conn.getSelectedText(0)?.toString()
+            if (now != null && now != sel.text) return false // the field changed while listening
+            return conn.commitText(result, 1)
+        } finally {
+            conn.endBatchEdit()
+        }
+    }
 
     override fun deleteBefore(count: Int) { ic()?.deleteSurroundingText(count, 0) }
 

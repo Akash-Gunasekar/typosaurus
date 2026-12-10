@@ -130,13 +130,8 @@ fun VoiceScreen(vm: SettingsViewModel, nav: NavController) {
         HorizontalDivider()
         SectionTitle("Recording")
         SwitchRow("Quiet-voice boost", "Lifts soft or whispered speech so it is recognised.", d.quietBoost) { v -> update { it.copy(quietBoost = v) } }
-        Hint("Listening continues through pauses until you tap ■ to insert or Cancel to discard. If you want it to finish by itself, choose how long a silence ends it:")
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(0 to "Never", 3000 to "3 s", 5000 to "5 s", 10000 to "10 s").forEach { (ms, label) ->
-                FilterChip(selected = d.silenceStopMs == ms, onClick = { update { it.copy(silenceStopMs = ms) } }, label = { Text(label) })
-            }
-        }
-        Hint("Longest recording")
+        Hint("Listening continues through pauses until you tap ■ to insert or Cancel to discard.")
+        Hint("Longest AI recording (the transcription service limits the file size)")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(180 to "3 min", 300 to "5 min", 600 to "10 min").forEach { (s, label) ->
                 FilterChip(selected = d.maxRecordingSeconds == s, onClick = { update { it.copy(maxRecordingSeconds = s) } }, label = { Text(label) })
