@@ -44,7 +44,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Exe, TargetFormat.Deb)
             packageName = "Typosaurus Voice"
-            packageVersion = "1.2.0"
+            packageVersion = "1.2.1"
             description = "Hold a hotkey and speak: Typosaurus types polished text into any app."
             windows {
                 menuGroup = "Typosaurus"   // Start menu folder
