@@ -1,19 +1,32 @@
 package com.example.aikeyboard.desktop
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
@@ -60,12 +73,12 @@ import com.example.aikeyboard.core.provider.ProviderCatalog
 import com.example.aikeyboard.core.provider.ProviderInfo
 import kotlinx.coroutines.launch
 
-private val SttLanguages = listOf(
+internal val SttLanguages = listOf(
     "auto", "en", "ta", "hi", "te", "ml", "kn", "mr", "bn", "gu", "pa", "ur", "es", "fr", "de", "it", "pt",
     "nl", "ru", "ja", "ko", "zh", "ar", "tr", "id", "th", "vi", "pl", "sv",
 )
 
-private fun languageLabel(code: String) = if (code == "auto") "Auto-detect" else "${LanguageNames.resolve(code)} ($code)"
+internal fun languageLabel(code: String) = if (code == "auto") "Auto-detect" else "${LanguageNames.resolve(code)} ($code)"
 
 /** A sensible starting model for the text-polish step of each provider. */
 private val SuggestedModels = mapOf(
@@ -73,37 +86,57 @@ private val SuggestedModels = mapOf(
     "openrouter" to "openai/gpt-4o-mini",
 )
 
+/** The pages of the main window. */
+enum class Page(val label: String, val icon: ImageVector) {
+    Home("Home", Icons.Default.Home),
+    Speech("Speech to text", Icons.Default.Mic),
+    Polish("AI polish", Icons.Default.AutoAwesome),
+    Hotkeys("Hotkeys & modes", Icons.Default.Keyboard),
+    Dictionary("Dictionary & snippets", Icons.AutoMirrored.Filled.MenuBook),
+    Appearance("Appearance & sounds", Icons.Default.Palette),
+    Keys("Keys & privacy", Icons.Default.Lock),
+}
+
+/**
+ * The Typosaurus window: a home screen with what is set up and how to use it, and a page for each part (speech
+ * models, AI polish, hotkeys, dictionary, appearance, keys). Opened from the tray, the overlay, or at first launch.
+ */
 @Composable
-fun SettingsWindow(
+fun MainWindow(
     store: ConfigStore,
     keys: KeyStore,
     hotkeyStatus: String?,
     theme: OverlayTheme,
+    speech: SpeechServices,
     /** Checks that a provider's key works (lists its models) and says what happened. */
     testProvider: suspend (String) -> String = { "" },
     /** Listens for the next keys the user holds and reports them; used to change a hotkey. */
     recordChord: ((ChordRecorder.Result) -> Unit) -> Unit = {},
     /** "Start when I sign in" (Windows only). */
     autostart: WindowsAutostart? = null,
-    localSpeechAvailable: Boolean = false,
+    initialPage: Page = Page.Home,
+    onRunSetup: () -> Unit = {},
     onClose: () -> Unit,
 ) {
-    Window(onCloseRequest = onClose, title = "Typosaurus Voice — Settings", state = rememberWindowState(size = DpSize(760.dp, 760.dp))) {
+    Window(onCloseRequest = onClose, title = "Typosaurus Voice", state = rememberWindowState(size = DpSize(1040.dp, 760.dp))) {
       CompositionLocalProvider(LocalOverlay provides theme) {
         MaterialTheme(colorScheme = theme.colorScheme, typography = AppTypography) {
-            Surface(Modifier.fillMaxSize()) {
-                var tab by remember { mutableStateOf(0) }
-                Column(Modifier.fillMaxSize()) {
-                    TabRow(tab) {
-                        listOf("General", "Hotkeys & modes", "Dictionary & snippets").forEachIndexed { i, t ->
-                            Tab(tab == i, { tab = i }, text = { Text(t) })
-                        }
-                    }
-                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        when (tab) {
-                            0 -> GeneralTab(store, keys, hotkeyStatus, testProvider, autostart, localSpeechAvailable)
-                            1 -> ModesTab(store, hotkeyStatus, recordChord)
-                            else -> DictionaryTab(store)
+            Surface(Modifier.fillMaxSize(), color = theme.background) {
+                var page by remember(initialPage) { mutableStateOf(initialPage) }
+                Row(Modifier.fillMaxSize()) {
+                    Sidebar(page) { page = it }
+                    Column(
+                        Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(horizontal = 32.dp, vertical = 24.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        when (page) {
+                            Page.Home -> HomeScreen(store, keys, hotkeyStatus, speech, onOpen = { page = it }, onRunSetup = onRunSetup)
+                            Page.Speech -> SpeechScreen(store, keys, speech, testProvider)
+                            Page.Polish -> PolishSection(store, keys, testProvider)
+                            Page.Hotkeys -> { HotkeysSection(store, hotkeyStatus, autostart); HorizontalDivider(); ModesTab(store, hotkeyStatus, recordChord) }
+                            Page.Dictionary -> DictionaryTab(store)
+                            Page.Appearance -> AppearanceSection(store)
+                            Page.Keys -> KeysSection(store, keys, testProvider)
                         }
                     }
                 }
@@ -114,15 +147,53 @@ fun SettingsWindow(
 }
 
 @Composable
-private fun Title(text: String) = Text(text, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+private fun Sidebar(page: Page, onPick: (Page) -> Unit) {
+    val t = LocalOverlay.current
+    Column(
+        Modifier.width(230.dp).fillMaxHeight().background(t.well).padding(vertical = 20.dp, horizontal = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Row(Modifier.padding(start = 8.dp, bottom = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(t.accent), contentAlignment = Alignment.Center) {
+                Icon(Icons.Default.GraphicEq, null, tint = t.onAccent, modifier = Modifier.size(20.dp))
+            }
+            Column(Modifier.padding(start = 10.dp)) {
+                Text("Typosaurus", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                Text("Voice", style = MaterialTheme.typography.bodySmall, color = t.muted)
+            }
+        }
+        Page.entries.forEach { p ->
+            val selected = p == page
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (selected) t.selected else Color.Transparent)
+                    .clickable { onPick(p) }.padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(p.icon, null, tint = if (selected) t.accent else t.muted, modifier = Modifier.size(20.dp))
+                Text(p.label, Modifier.padding(start = 12.dp), fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
+            }
+        }
+    }
+}
 
 @Composable
-private fun Hint(text: String) {
+internal fun PageTitle(title: String, subtitle: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = LocalOverlay.current.muted)
+    }
+}
+
+@Composable
+internal fun Title(text: String) = Text(text, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+
+@Composable
+internal fun Hint(text: String) {
     Text(text, style = MaterialTheme.typography.bodySmall, color = LocalOverlay.current.muted)
 }
 
 @Composable
-private fun <T> Dropdown(label: String, current: String, options: List<Pair<String, T>>, onPick: (T) -> Unit) {
+internal fun <T> Dropdown(label: String, current: String, options: List<Pair<String, T>>, onPick: (T) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Column {
         Hint(label)
@@ -140,7 +211,7 @@ private fun <T> Dropdown(label: String, current: String, options: List<Pair<Stri
  * settings file). Providers with their own address (Ollama Cloud, a custom endpoint) also get a base URL field.
  */
 @Composable
-private fun ApiKeyRow(provider: ProviderInfo, store: ConfigStore, keys: KeyStore, testProvider: suspend (String) -> String) {
+internal fun ApiKeyRow(provider: ProviderInfo, store: ConfigStore, keys: KeyStore, testProvider: suspend (String) -> String) {
     val scope = rememberCoroutineScope()
     val cfg by store.config.collectAsState()
     var saved by remember(provider.id) { mutableStateOf<Boolean?>(null) }
@@ -198,14 +269,11 @@ private fun ApiKeyRow(provider: ProviderInfo, store: ConfigStore, keys: KeyStore
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun GeneralTab(store: ConfigStore, keys: KeyStore, hotkeyStatus: String?, testProvider: suspend (String) -> String, autostart: WindowsAutostart?, localSpeechAvailable: Boolean = false) {
+private fun AppearanceSection(store: ConfigStore) {
     val cfg by store.config.collectAsState()
     val app = cfg.app
-    val d = app.dictation
-    fun dictation(change: (DictationSettings) -> DictationSettings) = store.updateApp { it.copy(dictation = change(it.dictation)) }
-
+    PageTitle("Appearance & sounds", "How Typosaurus looks and sounds.")
     Title("Appearance")
     Hint("Light is the default (the Android keyboard's light look). Pick a palette; every one has a dark and a light version (shown left and right). It applies to the overlay and this window.")
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -238,15 +306,18 @@ private fun GeneralTab(store: ConfigStore, keys: KeyStore, hotkeyStatus: String?
         }
         Switch(cfg.learnCorrections, { v -> store.update { it.copy(learnCorrections = v) } })
     }
+}
 
-    HorizontalDivider()
+@Composable
+private fun KeysSection(store: ConfigStore, keys: KeyStore, testProvider: suspend (String) -> String) {
+    val cfg by store.config.collectAsState()
+    val app = cfg.app
+    PageTitle("Keys & privacy", "Your API keys and what leaves this computer.")
     Title("Privacy")
     Row(verticalAlignment = Alignment.Top) {
         Checkbox(app.consentGiven, { v -> store.updateApp { it.copy(consentGiven = v) } })
         Text(
-            "I understand: when I use voice typing, a short audio clip of my speech goes straight from this computer to the " +
-                "transcription provider I choose below, and the text goes to the AI provider I choose, over HTTPS. There is no " +
-                "Typosaurus server, nothing is stored, and audio is dropped from memory once transcribed.",
+            PrivacyText,
             style = MaterialTheme.typography.bodyMedium,
         )
     }
@@ -255,12 +326,23 @@ private fun GeneralTab(store: ConfigStore, keys: KeyStore, hotkeyStatus: String?
     Title("API keys")
     Hint(
         "Everyone uses their own keys. Yours are kept in ${Platform.keyStorage} and sent only to the provider they belong to. " +
-            "Environment variables such as ANTHROPIC_API_KEY, OPENAI_API_KEY or GROQ_API_KEY also work. Speech recognition needs " +
-            "OpenAI, Groq or a custom Whisper endpoint; the AI polish can use any of them, including Claude.",
+            "Environment variables such as ANTHROPIC_API_KEY, OPENAI_API_KEY, GROQ_API_KEY or FISH_API_KEY also work. Cloud speech " +
+            "recognition can use OpenAI, Groq, Fish Audio or a custom Whisper endpoint; the AI polish can use any of the AI providers, including Claude.",
     )
     ProviderCatalog.all.forEach { p -> ApiKeyRow(p, store, keys, testProvider) }
+    SpeechCatalog.extraKeyProviders.forEach { (id, name) -> SimpleKeyRow(id, name, keys) }
+}
 
-    HorizontalDivider()
+internal const val PrivacyText =
+    "I understand: models that run on this computer and Windows speech keep my voice here. If I pick a cloud speech " +
+        "service, a short audio clip of my speech goes straight from this computer to it, and when AI polish is on the text goes " +
+        "to the AI provider I choose, over HTTPS. There is no Typosaurus server, nothing is stored, and audio is dropped from " +
+        "memory once transcribed."
+
+@Composable
+private fun HotkeysSection(store: ConfigStore, hotkeyStatus: String?, autostart: WindowsAutostart?) {
+    val cfg by store.config.collectAsState()
+    PageTitle("Hotkeys & modes", "Hold the keys, speak, let go: the polished text is typed where your cursor is.")
     Title(if (Platform.isMac) "Hotkeys and permissions" else "Hotkeys")
     val dictateKeys = cfg.modes.firstOrNull { it.id == "dictate" && it.enabled }?.chordLabel()
     Hint(
@@ -296,48 +378,32 @@ private fun GeneralTab(store: ConfigStore, keys: KeyStore, hotkeyStatus: String?
         }
         Hint("Restart the app after allowing Input Monitoring.")
     }
+}
 
-    HorizontalDivider()
-    Title("Speech recognition")
-    if (localSpeechAvailable) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Recognize speech on this computer")
-                Hint("Free and offline, no key needed: the built-in Whisper engine runs on this computer and your voice never leaves it. Turn off to use OpenAI, Groq or your own server instead.")
-            }
-            Switch(cfg.localSpeech, { v -> store.update { it.copy(localSpeech = v) } })
-        }
-    }
-    if (!(localSpeechAvailable && cfg.localSpeech)) {
-    val stt = ProviderCatalog.find(d.sttProviderId)?.takeIf { it.canTranscribe } ?: ProviderCatalog.all.first { it.canTranscribe }
-    Dropdown("Transcription provider", stt.displayName, ProviderCatalog.all.filter { it.canTranscribe }.map { it.displayName to it.id }) { id ->
-        dictation { it.copy(sttProviderId = id, sttModel = "") }
-    }
-    Hint("Add your ${stt.displayName} key under “API keys” above.")
-    Hint("Model (Groq whisper-large-v3-turbo is fast; whisper-large-v3 and gpt-4o-transcribe are the most accurate)")
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        val current = d.sttModel.ifBlank { stt.transcriptionModels.first() }
-        stt.transcriptionModels.forEach { m ->
-            FilterChip(selected = current == m, onClick = { dictation { it.copy(sttModel = if (m == stt.transcriptionModels.first()) "" else m) } }, label = { Text(m) })
-        }
-    }
-    }
-    Dropdown("Language you speak", languageLabel(d.language), SttLanguages.map { languageLabel(it) to it }) { l -> dictation { it.copy(language = l) } }
-
-    HorizontalDivider()
-    Title("AI polish")
+/**
+ * The AI rewrite after speech-to-text. It works on the transcript whichever speech model made it (Windows, a local
+ * model or a cloud service), so the speech choice and the polish choice are independent.
+ */
+@Composable
+internal fun PolishSection(store: ConfigStore, keys: KeyStore, testProvider: suspend (String) -> String, compact: Boolean = false) {
+    val cfg by store.config.collectAsState()
+    val app = cfg.app
+    val d = app.dictation
+    fun dictation(change: (DictationSettings) -> DictationSettings) = store.updateApp { it.copy(dictation = change(it.dictation)) }
+    if (!compact) PageTitle("AI polish", "After any speech model has written down what you said, an AI can tidy it: no “um”s, proper punctuation, your tone.")
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text("Polish what I say")
-            Hint("Removes “um”s, keeps your corrections' final wording, fixes punctuation, and applies the tone. Off types the words as spoken.")
+            Hint("Removes “um”s, keeps your corrections' final wording, fixes punctuation, and applies the tone. Off types the words as spoken (still with the local clean-up and your dictionary).")
         }
         Switch(d.polish, { v -> dictation { it.copy(polish = v) } })
     }
     val providers = ProviderCatalog.all
-    Dropdown("Polish with", providers.firstOrNull { it.id == app.defaultProviderId }?.displayName.orEmpty(), providers.map { it.displayName to it.id }) { id ->
+    val polishProvider = providers.firstOrNull { it.id == app.defaultProviderId }
+    Dropdown("Polish with", polishProvider?.displayName.orEmpty(), providers.map { it.displayName to it.id }) { id ->
         store.updateApp { it.copy(defaultProviderId = id) }
     }
-    Hint("Add the key for ${providers.firstOrNull { it.id == app.defaultProviderId }?.displayName ?: "this provider"} under “API keys” above.")
+    polishProvider?.let { ApiKeyRow(it, store, keys, testProvider) }
     var model by remember(app.defaultProviderId, app.defaultModels) { mutableStateOf(app.modelFor(app.defaultProviderId).orEmpty()) }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         OutlinedTextField(model, { model = it }, Modifier.weight(1f), singleLine = true, label = { Text("Model") }, placeholder = { Text(SuggestedModels[app.defaultProviderId].orEmpty()) })
@@ -439,6 +505,7 @@ private fun DictionaryTab(store: ConfigStore) {
     val d = cfg.app.dictation
     fun dictation(change: (DictationSettings) -> DictationSettings) = store.updateApp { it.copy(dictation = change(it.dictation)) }
 
+    PageTitle("Dictionary & snippets", "Words to spell your way, and phrases that expand into longer text.")
     Title("Personal dictionary")
     Hint("Names and terms to spell correctly. Add a “heard as” spelling to fix a recurring mis-hearing. Words you correct after text is typed are added here automatically.")
     if (d.dictionary.isEmpty()) Hint("Nothing here yet.")

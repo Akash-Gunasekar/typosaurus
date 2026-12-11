@@ -36,10 +36,14 @@ data class DesktopConfig(
     /** Watch the text box after typing; a word you fix is added to the dictionary. */
     val learnCorrections: Boolean = true,
     /**
-     * Recognize speech with the built-in engine (whisper.cpp + Whisper base, shipped in the Windows installer):
-     * offline, free, no key. Ignored when this copy has no built-in engine; off uses the provider chosen in Settings.
+     * Older setting: recognize speech with the built-in engine shipped in the installer. Still honoured when no model
+     * has been picked in the speech page ([speechModel] null): on means the built-in engine.
      */
     val localSpeech: Boolean = true,
+    /** The speech-to-text choice from [SpeechCatalog]; null until one is picked (then the built-in engine, a cloud key or Windows speech is used). */
+    val speechModel: String? = null,
+    /** The first-run setup has been finished or skipped. */
+    val setupDone: Boolean = false,
 )
 
 object Platform {

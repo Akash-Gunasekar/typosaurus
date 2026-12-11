@@ -121,18 +121,19 @@ fun main() {
     val detector = AppDetector(shell)
     val http = OkHttpEngine()
     val registry = ProviderRegistry(keys, { store.config.value.app }, http)
-    // Built-in speech recognition (Windows installer): used while "Recognize speech on this computer" is on.
-    val localSpeech = LocalSpeech(logFile = java.io.File(Platform.configDir(), "whisper-server.log"))
-    val localTranscriber = localSpeech.transcriber(http)
-    fun useLocalSpeech() = localSpeech.available && store.config.value.localSpeech
-    val pipeline = DictationPipeline(
-        { id, model -> if (useLocalSpeech()) localTranscriber else registry.transcriber(id, model) },
-        ResilientStreamer(registry), { store.config.value.app },
-    )
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    // The engine that ships in the Windows installer (whisper.cpp + Whisper base): one of the speech choices.
+    val localSpeech = LocalSpeech(logFile = java.io.File(Platform.configDir(), "whisper-server.log"))
+    // Speech to text is whatever the user picked (built-in, Windows speech, a downloaded model or a cloud service); the
+    // polish step works on its text either way.
+    val installer = ModelInstaller(scope)
+    val windowsSpeech = if (Platform.isWindows) WindowsSpeech() else null
+    val router = SpeechRouter({ store.config.value }, installer, registry, keys, http, windowsSpeech, localSpeech)
+    val speech = SpeechServices(installer, router, windowsSpeech, scope)
     // Load the model in the background now, so the first dictation doesn't wait for it.
-    if (useLocalSpeech()) scope.launch { runCatching { localSpeech.ensureRunning() } }
-    Runtime.getRuntime().addShutdownHook(Thread { localSpeech.stop() })
+    scope.launch { router.warmUp() }
+    Runtime.getRuntime().addShutdownHook(Thread { router.stop() })
+    val pipeline = DictationPipeline({ _, _ -> router }, ResilientStreamer(registry), { store.config.value.app })
     val tracker = ChordTracker({ store.config.value.modes })
     val cues: CuePlayer = JavaSoundCues()
     fun cue(c: Cue) { if (store.config.value.sounds) cues.play(c) }
@@ -186,8 +187,9 @@ fun main() {
         val status by hotkeyStatus.collectAsState()
         val systemDark = isSystemInDarkTheme()
         val theme = remember(cfg.mode, cfg.app.palette, systemDark) { overlayTheme(cfg, systemDark) }
-        // First run: open the settings so the privacy notice and a key can be set.
-        var settingsOpen by remember { mutableStateOf(!cfg.app.consentGiven) }
+        // First run: the setup wizard (privacy notice, speech model, polish). Afterwards the main window opens from the tray.
+        var setupOpen by remember { mutableStateOf(!cfg.setupDone) }
+        var settingsOpen by remember { mutableStateOf(false) }
         LaunchedEffect(Unit) { hotkeyStatus.value = hotkeys.start() }
 
         val icon = remember(ui.phase) {
@@ -201,10 +203,11 @@ fun main() {
             )
         }
         if (isTraySupported) {
-            Tray(icon = icon, tooltip = "Typosaurus Voice", menu = {
-                Item("Settings…", onClick = { settingsOpen = true })
+            Tray(icon = icon, tooltip = "Typosaurus Voice", onAction = { settingsOpen = true }, menu = {
+                Item("Open Typosaurus…", onClick = { settingsOpen = true })
+                Item("Run setup…", onClick = { setupOpen = true })
                 Separator()
-                Item("Quit", onClick = { hotkeys.stop(); shell?.stop(); localSpeech.stop(); exitApplication() })
+                Item("Quit", onClick = { hotkeys.stop(); shell?.stop(); router.stop(); exitApplication() })
             })
         }
 
@@ -222,10 +225,14 @@ fun main() {
             theme,
             modes = cfg.modes,
         )
+        if (setupOpen) {
+            SetupWizard(store, keys, theme, speech, testProvider) { setupOpen = false }
+        }
         if (settingsOpen) {
-            SettingsWindow(
-                store, keys, status, theme, testProvider = testProvider,
-                recordChord = { onResult -> hotkeys.record(onResult) }, autostart = autostart, localSpeechAvailable = localSpeech.available,
+            MainWindow(
+                store, keys, status, theme, speech, testProvider = testProvider,
+                recordChord = { onResult -> hotkeys.record(onResult) }, autostart = autostart,
+                onRunSetup = { setupOpen = true },
             ) { hotkeys.cancelRecording(); settingsOpen = false }
         }
     }
