@@ -53,6 +53,12 @@ jobs:
         shell: bash
         run: |
           if [ -d signed ]; then cp signed/* dist/; else cp unsigned/* dist/; fi
+          # GitHub turns spaces in release file names into dots, which would no longer match the checksum file.
+          # Use dashes before hashing so the artifact, the checksums, the attestation and the release all agree.
+          for f in dist/*.exe dist/*.msi; do
+            [ -e "$f" ] || continue
+            case "$f" in *" "*) mv "$f" "$(dirname "$f")/$(basename "$f" | tr ' ' '-')";; esac
+          done
           cd dist && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
       - name: Attest where these files were built (signed, verifiable provenance)
         uses: actions/attest-build-provenance@v2
