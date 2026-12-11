@@ -19,6 +19,7 @@ import com.example.aikeyboard.core.provider.ProviderRegistry
 import com.example.aikeyboard.core.provider.ResilientStreamer
 import com.example.aikeyboard.core.provider.userMessage
 import com.github.kwhat.jnativehook.GlobalScreen
+import com.github.kwhat.jnativehook.NativeInputEvent
 import com.github.kwhat.jnativehook.keyboard.NativeKeyEvent
 import com.github.kwhat.jnativehook.keyboard.NativeKeyListener
 import kotlinx.coroutines.CoroutineScope
@@ -73,16 +74,36 @@ class GlobalHotkeys(private val tracker: ChordTracker, private val onEvent: (Hot
         }
     }
 
+    // Drops auto-repeats and recovers lost key releases, so the hotkey can't get stuck (see KeyFilter).
+    private val filter = KeyFilter()
+
     override fun nativeKeyPressed(e: NativeKeyEvent) {
-        val key = map(e.keyCode)
-        recorder?.let { feedRecorder(it, it.keyDown(key)); return }
-        tracker.keyDown(key, System.currentTimeMillis())?.let(onEvent)
+        val now = System.currentTimeMillis()
+        feed(filter.pressed(e.keyCode, map(e.keyCode), now, modifiersIn(e.modifiers)), now)
     }
 
     override fun nativeKeyReleased(e: NativeKeyEvent) {
-        val key = map(e.keyCode)
-        recorder?.let { feedRecorder(it, it.keyUp(key)); return }
-        tracker.keyUp(key, System.currentTimeMillis())?.let(onEvent)
+        val now = System.currentTimeMillis()
+        feed(filter.released(e.keyCode, now, modifiersIn(e.modifiers)), now)
+    }
+
+    private fun feed(events: List<Pair<Key, Boolean>>, now: Long) {
+        for ((key, isDown) in events) {
+            val r = recorder
+            if (r != null) {
+                feedRecorder(r, if (isDown) r.keyDown(key) else r.keyUp(key))
+                continue
+            }
+            (if (isDown) tracker.keyDown(key, now) else tracker.keyUp(key, now))?.let(onEvent)
+        }
+    }
+
+    /** The modifiers Windows/macOS report as held with an event. */
+    private fun modifiersIn(mask: Int): Set<Key> = buildSet {
+        if (mask and NativeInputEvent.CTRL_MASK != 0) add(Key.Ctrl)
+        if (mask and NativeInputEvent.ALT_MASK != 0) add(Key.Alt)
+        if (mask and NativeInputEvent.SHIFT_MASK != 0) add(Key.Shift)
+        if (mask and NativeInputEvent.META_MASK != 0) add(Key.Cmd)
     }
 
     private fun map(code: Int): Key = when (code) {

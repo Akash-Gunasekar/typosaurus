@@ -247,3 +247,61 @@ class ChordTracker(
         return HotkeyEvent.Cancel
     }
 }
+
+/**
+ * Cleans the raw key stream before [ChordTracker] sees it, so the hotkey can't get stuck:
+ *
+ * - **Auto-repeat:** holding a key makes Windows send "pressed" ~30 times a second but "released" once. Repeats of a
+ *   key that is already down are dropped, so every press has exactly one release.
+ * - **Lost releases:** a key let go on the lock screen, in an app running as administrator or while a system dialog
+ *   had the keyboard is never reported as released. Modifiers are checked against the modifier state that comes with
+ *   every event, and also count as released after [modifierStaleMs] without any event (Windows only repeats the last
+ *   key pressed, so a held Ctrl goes quiet; letting it count as released early is harmless because a session only
+ *   ends when every key of the chord is up). Any other key counts as released once it hasn't repeated for [staleMs]
+ *   (a key really held keeps repeating, and Windows' longest repeat delay is about one second).
+ *
+ * Returns the events to feed the tracker, in order: `key to true` for a press, `key to false` for a release.
+ */
+class KeyFilter(private val staleMs: Long = 1_500, private val modifierStaleMs: Long = 10_000) {
+    private class Down(val key: Key, var lastSeen: Long)
+    private val down = LinkedHashMap<Int, Down>()
+
+    /** [modifiersHeld] is the modifier state reported with this event, or null when unknown. */
+    @Synchronized
+    fun pressed(code: Int, key: Key, nowMs: Long, modifiersHeld: Set<Key>?): List<Pair<Key, Boolean>> {
+        val out = sweep(nowMs, modifiersHeld, except = code)
+        val already = down[code]
+        if (already != null) {
+            already.lastSeen = nowMs // auto-repeat: the key is still held, nothing new happened
+        } else {
+            down[code] = Down(key, nowMs)
+            out += key to true
+        }
+        return out
+    }
+
+    @Synchronized
+    fun released(code: Int, nowMs: Long, modifiersHeld: Set<Key>?): List<Pair<Key, Boolean>> {
+        val out = sweep(nowMs, modifiersHeld, except = code)
+        down.remove(code)?.let { out += it.key to false } // a release for a key we never saw go down is ignored
+        return out
+    }
+
+    /** Forget everything (the tracker is being reset too). */
+    @Synchronized
+    fun clear() = down.clear()
+
+    private fun sweep(nowMs: Long, modifiersHeld: Set<Key>?, except: Int): MutableList<Pair<Key, Boolean>> {
+        val out = mutableListOf<Pair<Key, Boolean>>()
+        val it = down.entries.iterator()
+        while (it.hasNext()) {
+            val (code, d) = it.next()
+            if (code == except) continue
+            val gone = if (d.key in Key.modifiers) {
+                (modifiersHeld != null && d.key !in modifiersHeld) || nowMs - d.lastSeen > modifierStaleMs
+            } else nowMs - d.lastSeen > staleMs
+            if (gone) { it.remove(); out += d.key to false }
+        }
+        return out
+    }
+}
