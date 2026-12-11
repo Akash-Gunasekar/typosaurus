@@ -236,25 +236,54 @@ class AppDetector(
     }
 }
 
-/** "Start when I sign in" on Windows: a tiny script in the Startup folder that launches the jar without a console window. */
+/**
+ * "Start when I sign in" on Windows: a tiny script in the Startup folder.
+ *
+ * Installed copies (from the .exe/.msi installer) start their own `Typosaurus Voice.exe`, which brings its own
+ * Java runtime. Only the stand-alone jar falls back to `javaw -jar`, because the jar inside an installed copy has a
+ * build-specific name and needs a system Java that most machines do not have.
+ */
 class WindowsAutostart(
     private val startupDir: File = File(System.getenv("APPDATA") ?: "${System.getProperty("user.home")}/AppData/Roaming", "Microsoft/Windows/Start Menu/Programs/Startup"),
     private val jarPath: String? = currentJarPath(),
     private val javaw: String = File(System.getProperty("java.home"), "bin/javaw.exe").takeIf { it.exists() }?.path ?: "javaw",
+    private val exePath: String? = installedExePath(),
 ) {
     private val file get() = File(startupDir, "Typosaurus Voice.vbs")
 
-    /** Only a packaged jar can be started again; running from a build folder cannot. */
-    val available: Boolean get() = jarPath != null
+    /** The installed app or a packaged jar can be started again; running from a build folder cannot. */
+    val available: Boolean get() = exePath != null || jarPath != null
 
     fun isEnabled(): Boolean = file.exists()
 
+    /** The script that would start this copy, or null when this copy cannot be started again. */
+    internal fun script(): String? {
+        // In VBScript a quote inside a string is written twice.
+        val command = when {
+            exePath != null -> "\"\"\"$exePath\"\"\", 1"            // a normal window: the app decides what to show
+            jarPath != null -> "\"\"\"$javaw\"\" -jar \"\"$jarPath\"\"\", 0" // hidden: no console window for javaw
+            else -> return null
+        }
+        return "CreateObject(\"WScript.Shell\").Run $command, False\r\n"
+    }
+
     fun enable(): Boolean {
-        val jar = jarPath ?: return false
+        val text = script() ?: return false
         return runCatching {
             startupDir.mkdirs()
-            file.writeText("CreateObject(\"WScript.Shell\").Run \"\"\"$javaw\"\" -jar \"\"$jar\"\"\", 0, False\r\n")
+            file.writeText(text)
         }.isSuccess
+    }
+
+    /**
+     * Called at startup: if autostart is on but the script starts something else (an older copy, a moved jar,
+     * a removed install), point it at this copy. Does nothing when autostart is off.
+     */
+    fun refresh(): Boolean {
+        if (!isEnabled()) return false
+        val text = script() ?: return false
+        if (runCatching { file.readText() }.getOrNull() == text) return false
+        return enable()
     }
 
     fun disable() { runCatching { file.delete() } }
@@ -263,5 +292,15 @@ class WindowsAutostart(
         fun currentJarPath(): String? = runCatching {
             File(WindowsAutostart::class.java.protectionDomain.codeSource.location.toURI()).path
         }.getOrNull()?.takeIf { it.endsWith(".jar", ignoreCase = true) }
+
+        /** The installer's launcher, e.g. `%LOCALAPPDATA%\Typosaurus Voice\Typosaurus Voice.exe`, or null when not installed. */
+        fun installedExePath(
+            appPath: String? = System.getProperty("jpackage.app-path"),
+            processCommand: String? = runCatching { ProcessHandle.current().info().command().orElse(null) }.getOrNull(),
+            exists: (String) -> Boolean = { File(it).isFile },
+        ): String? = listOfNotNull(appPath, processCommand).firstOrNull { path ->
+            val name = File(path).name.lowercase()
+            name.endsWith(".exe") && name != "java.exe" && name != "javaw.exe" && exists(path)
+        }
     }
 }
