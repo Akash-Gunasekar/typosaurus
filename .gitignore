@@ -15,3 +15,7 @@ xcuserdata/
 DerivedData/
 # Written by CI for the dependency scan
 *gradle.lockfile
+
+# Built-in speech engine, downloaded by desktop/scripts/fetch-whisper.sh
+desktop/resources/windows/whisper/*
+!desktop/resources/windows/whisper/README.md

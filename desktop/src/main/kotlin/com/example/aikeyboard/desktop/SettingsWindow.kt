@@ -85,6 +85,7 @@ fun SettingsWindow(
     recordChord: ((ChordRecorder.Result) -> Unit) -> Unit = {},
     /** "Start when I sign in" (Windows only). */
     autostart: WindowsAutostart? = null,
+    localSpeechAvailable: Boolean = false,
     onClose: () -> Unit,
 ) {
     Window(onCloseRequest = onClose, title = "Typosaurus Voice — Settings", state = rememberWindowState(size = DpSize(760.dp, 760.dp))) {
@@ -100,7 +101,7 @@ fun SettingsWindow(
                     }
                     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         when (tab) {
-                            0 -> GeneralTab(store, keys, hotkeyStatus, testProvider, autostart)
+                            0 -> GeneralTab(store, keys, hotkeyStatus, testProvider, autostart, localSpeechAvailable)
                             1 -> ModesTab(store, hotkeyStatus, recordChord)
                             else -> DictionaryTab(store)
                         }
@@ -199,7 +200,7 @@ private fun ApiKeyRow(provider: ProviderInfo, store: ConfigStore, keys: KeyStore
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun GeneralTab(store: ConfigStore, keys: KeyStore, hotkeyStatus: String?, testProvider: suspend (String) -> String, autostart: WindowsAutostart?) {
+private fun GeneralTab(store: ConfigStore, keys: KeyStore, hotkeyStatus: String?, testProvider: suspend (String) -> String, autostart: WindowsAutostart?, localSpeechAvailable: Boolean = false) {
     val cfg by store.config.collectAsState()
     val app = cfg.app
     val d = app.dictation
@@ -298,6 +299,16 @@ private fun GeneralTab(store: ConfigStore, keys: KeyStore, hotkeyStatus: String?
 
     HorizontalDivider()
     Title("Speech recognition")
+    if (localSpeechAvailable) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Recognize speech on this computer")
+                Hint("Free and offline, no key needed: the built-in Whisper engine runs on this computer and your voice never leaves it. Turn off to use OpenAI, Groq or your own server instead.")
+            }
+            Switch(cfg.localSpeech, { v -> store.update { it.copy(localSpeech = v) } })
+        }
+    }
+    if (!(localSpeechAvailable && cfg.localSpeech)) {
     val stt = ProviderCatalog.find(d.sttProviderId)?.takeIf { it.canTranscribe } ?: ProviderCatalog.all.first { it.canTranscribe }
     Dropdown("Transcription provider", stt.displayName, ProviderCatalog.all.filter { it.canTranscribe }.map { it.displayName to it.id }) { id ->
         dictation { it.copy(sttProviderId = id, sttModel = "") }
@@ -309,6 +320,7 @@ private fun GeneralTab(store: ConfigStore, keys: KeyStore, hotkeyStatus: String?
         stt.transcriptionModels.forEach { m ->
             FilterChip(selected = current == m, onClick = { dictation { it.copy(sttModel = if (m == stt.transcriptionModels.first()) "" else m) } }, label = { Text(m) })
         }
+    }
     }
     Dropdown("Language you speak", languageLabel(d.language), SttLanguages.map { languageLabel(it) to it }) { l -> dictation { it.copy(language = l) } }
 

@@ -44,7 +44,9 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Exe, TargetFormat.Deb)
             packageName = "Typosaurus Voice"
-            packageVersion = "1.2.1"
+            packageVersion = "1.3.0"
+            // resources/windows/whisper (whisper.cpp server + Whisper base model) is filled by scripts/fetch-whisper.sh
+            appResourcesRootDir.set(project.layout.projectDirectory.dir("resources"))
             description = "Hold a hotkey and speak: Typosaurus types polished text into any app."
             windows {
                 menuGroup = "Typosaurus"   // Start menu folder
