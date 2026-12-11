@@ -143,6 +143,7 @@ fun main() {
     }
     watcher = CorrectionWatcher(scope, fieldReader) { learning.learned(it) }
     val autostart = if (Platform.isWindows) WindowsAutostart() else null
+    autostart?.refresh() // keep an enabled launcher pointing at this copy after an update or reinstall
     // "Test" next to a key: asks the provider for its models, which also proves the key works.
     val testProvider: suspend (String) -> String = { id ->
         try {

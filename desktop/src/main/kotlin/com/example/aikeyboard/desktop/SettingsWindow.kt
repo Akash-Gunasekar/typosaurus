@@ -280,7 +280,7 @@ private fun GeneralTab(store: ConfigStore, keys: KeyStore, hotkeyStatus: String?
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Start when I sign in")
-                    Hint(if (autostart.available) "Adds a small launcher to your Startup folder." else "Available when you run the packaged jar (not from a build folder).")
+                    Hint(if (autostart.available) "Adds a small launcher to your Startup folder." else "Available in the installed app or the packaged jar (not from a build folder).")
                 }
                 Switch(onSignIn, { v -> if (v) { onSignIn = autostart.enable() } else { autostart.disable(); onSignIn = false } }, enabled = autostart.available)
             }

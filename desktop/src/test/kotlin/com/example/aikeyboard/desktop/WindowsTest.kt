@@ -195,10 +195,11 @@ class WindowsAppAndFieldTest {
 
 class WindowsAutostartTest {
     private fun dir(): File = Files.createTempDirectory("typosaurus-startup").toFile()
+    private val exe = "C:\\Users\\me\\AppData\\Local\\Typosaurus Voice\\Typosaurus Voice.exe"
 
     @Test fun turningItOnWritesALauncherAndOffRemovesIt() {
         val d = dir()
-        val a = WindowsAutostart(d, jarPath = "C:\\Users\\me\\Apps\\typosaurus-voice.jar", javaw = "C:\\Java\\bin\\javaw.exe")
+        val a = WindowsAutostart(d, jarPath = "C:\\Users\\me\\Apps\\typosaurus-voice.jar", javaw = "C:\\Java\\bin\\javaw.exe", exePath = null)
         assertTrue(a.available)
         assertFalse(a.isEnabled())
         assertTrue(a.enable())
@@ -211,10 +212,45 @@ class WindowsAutostartTest {
         assertFalse(a.isEnabled())
     }
 
-    @Test fun itIsUnavailableWhenNotRunningFromAJar() {
-        val a = WindowsAutostart(dir(), jarPath = null)
+    @Test fun anInstalledCopyStartsItsOwnExeNotJavaw() {
+        val d = dir()
+        // An installed copy also has a jar inside it; the exe must win so no system Java is needed.
+        val a = WindowsAutostart(d, jarPath = "C:\\Users\\me\\AppData\\Local\\Typosaurus Voice\\app\\desktop-49d0a2.jar", exePath = exe)
+        assertTrue(a.enable())
+        val script = File(d, "Typosaurus Voice.vbs").readText()
+        assertEquals("CreateObject(\"WScript.Shell\").Run \"\"\"$exe\"\"\", 1, False\r\n", script)
+        assertFalse("javaw" in script, script)
+        assertFalse(".jar" in script, script)
+    }
+
+    @Test fun refreshRepointsAStaleLauncherAndLeavesItOffWhenOff() {
+        val d = dir()
+        val stale = File(d, "Typosaurus Voice.vbs")
+        val a = WindowsAutostart(d, jarPath = null, exePath = exe)
+        assertFalse(a.refresh()) // off stays off
+        assertFalse(stale.exists())
+
+        // What 1.0.0 wrote: javaw against a jar inside an install that has since been removed.
+        stale.writeText("CreateObject(\"WScript.Shell\").Run \"\"\"javaw\"\" -jar \"\"C:\\Program Files\\Typosaurus Voice\\app\\desktop-49d0a2.jar\"\"\", 0, False\r\n")
+        assertTrue(a.refresh())
+        assertTrue(exe in stale.readText(), stale.readText())
+        assertFalse(a.refresh()) // already current: nothing to do
+    }
+
+    @Test fun itIsUnavailableWhenNotRunningFromAJarOrTheInstalledApp() {
+        val a = WindowsAutostart(dir(), jarPath = null, exePath = null)
         assertFalse(a.available)
         assertFalse(a.enable())
+    }
+
+    @Test fun findsTheInstalledLauncherButNotJavaItself() {
+        val yes: (String) -> Boolean = { true }
+        assertEquals(exe, WindowsAutostart.installedExePath(appPath = exe, processCommand = null, exists = yes))
+        assertEquals(exe, WindowsAutostart.installedExePath(appPath = null, processCommand = exe, exists = yes))
+        assertNull(WindowsAutostart.installedExePath(appPath = null, processCommand = "C:\\Java\\bin\\java.exe", exists = yes))
+        assertNull(WindowsAutostart.installedExePath(appPath = null, processCommand = "C:\\Java\\bin\\javaw.exe", exists = yes))
+        assertNull(WindowsAutostart.installedExePath(appPath = null, processCommand = "/usr/lib/jvm/bin/java", exists = yes))
+        assertNull(WindowsAutostart.installedExePath(appPath = exe, processCommand = null, exists = { false }))
     }
 }
 
