@@ -20,6 +20,9 @@ jobs:
         with: { cache-read-only: false }
       - name: Desktop tests
         run: ./gradlew -PdesktopOnly=true :desktop:test
+      - name: Built-in speech engine (whisper.cpp server + Whisper base model, checksums pinned)
+        shell: bash
+        run: bash desktop/scripts/fetch-whisper.sh
       - name: Installer (.exe and .msi) and portable jar
         run: ./gradlew -PdesktopOnly=true :desktop:packageExe :desktop:packageMsi :desktop:packageUberJarForCurrentOS
       - name: Collect the installers

@@ -115,6 +115,11 @@ lists every provider (OpenAI, Anthropic (Claude), Groq, OpenRouter, Ollama Cloud
 address). Paste a key, **Save**, then **Test**, which asks the provider for its models and tells you whether the key
 works. Speech recognition needs OpenAI, Groq or a custom Whisper endpoint; the AI polish can use any of them.
 
+**No key needed for speech on Windows:** from 1.3.0 the installer includes a built-in Whisper engine
+(Settings › General › **Recognize speech on this computer**, on by default): offline, free, and your voice never
+leaves the computer. To run your own local server instead, or to use one on macOS/Linux, see
+[Local speech-to-text](../docs/local-speech-to-text.md).
+
 Keys are stored by the system, never in the settings file: in the **macOS Keychain**, or on **Windows** encrypted with
 DPAPI for your Windows account (only that account can decrypt them). An environment variable such as
 `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or `GROQ_API_KEY` always wins if you prefer that.

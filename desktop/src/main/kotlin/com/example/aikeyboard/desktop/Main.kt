@@ -25,6 +25,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import java.awt.RenderingHints
 import java.awt.image.BufferedImage
 import java.util.logging.Level
@@ -118,9 +119,20 @@ fun main() {
     val shell: PowerShellSession? = if (Platform.isWindows) PowerShellSession() else null
     val keys = defaultKeyStore(shell)
     val detector = AppDetector(shell)
-    val registry = ProviderRegistry(keys, { store.config.value.app }, OkHttpEngine())
-    val pipeline = DictationPipeline({ id, model -> registry.transcriber(id, model) }, ResilientStreamer(registry), { store.config.value.app })
+    val http = OkHttpEngine()
+    val registry = ProviderRegistry(keys, { store.config.value.app }, http)
+    // Built-in speech recognition (Windows installer): used while "Recognize speech on this computer" is on.
+    val localSpeech = LocalSpeech(logFile = java.io.File(Platform.configDir(), "whisper-server.log"))
+    val localTranscriber = localSpeech.transcriber(http)
+    fun useLocalSpeech() = localSpeech.available && store.config.value.localSpeech
+    val pipeline = DictationPipeline(
+        { id, model -> if (useLocalSpeech()) localTranscriber else registry.transcriber(id, model) },
+        ResilientStreamer(registry), { store.config.value.app },
+    )
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    // Load the model in the background now, so the first dictation doesn't wait for it.
+    if (useLocalSpeech()) scope.launch { runCatching { localSpeech.ensureRunning() } }
+    Runtime.getRuntime().addShutdownHook(Thread { localSpeech.stop() })
     val tracker = ChordTracker({ store.config.value.modes })
     val cues: CuePlayer = JavaSoundCues()
     fun cue(c: Cue) { if (store.config.value.sounds) cues.play(c) }
@@ -149,7 +161,9 @@ fun main() {
         try {
             "Connected — ${registry.get(id).listModels().size} models available."
         } catch (e: LlmException) {
-            e.userMessage()
+            // A speech-only server (whisper.cpp, faster-whisper) answers but has no model list: that's fine for dictation.
+            if (id == "custom" && e.httpCode == 404) "Reachable. It has no model list, which is normal for a speech-only server: dictation can still use it."
+            else e.userMessage()
         } catch (e: Exception) {
             "Couldn't connect."
         }
@@ -190,7 +204,7 @@ fun main() {
             Tray(icon = icon, tooltip = "Typosaurus Voice", menu = {
                 Item("Settings…", onClick = { settingsOpen = true })
                 Separator()
-                Item("Quit", onClick = { hotkeys.stop(); shell?.stop(); exitApplication() })
+                Item("Quit", onClick = { hotkeys.stop(); shell?.stop(); localSpeech.stop(); exitApplication() })
             })
         }
 
@@ -211,7 +225,7 @@ fun main() {
         if (settingsOpen) {
             SettingsWindow(
                 store, keys, status, theme, testProvider = testProvider,
-                recordChord = { onResult -> hotkeys.record(onResult) }, autostart = autostart,
+                recordChord = { onResult -> hotkeys.record(onResult) }, autostart = autostart, localSpeechAvailable = localSpeech.available,
             ) { hotkeys.cancelRecording(); settingsOpen = false }
         }
     }

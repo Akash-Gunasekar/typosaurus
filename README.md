@@ -5,7 +5,8 @@
 <p align="center">
   <img src="branding/logo-round.png" alt="Typosaurus icon" width="96"><br>
   <b>Typosaurus</b> — an AI keyboard for Android (and iOS) that fixes, rewrites, translates and replies in any app.<br>
-  Bring your own key: <b>OpenAI · Anthropic · Groq · OpenRouter · Ollama Cloud</b> or any OpenAI-compatible endpoint.
+  Bring your own key: <b>OpenAI · Anthropic · Groq · OpenRouter · Ollama Cloud</b> or any OpenAI-compatible endpoint.<br>
+  Desktop speech-to-text can also run offline with no key: <a href="docs/local-speech-to-text.md">local speech-to-text</a>.
 </p>
 
 <p align="center">

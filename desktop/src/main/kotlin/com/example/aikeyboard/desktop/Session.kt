@@ -148,6 +148,7 @@ class DictationSession(
         val segments = Channel<ShortArray>(Channel.UNLIMITED)
         val heard = mutableListOf<String>()
         var lastError: LlmException? = null
+        var micLoudest = 0.0
 
         if (!mic.start { frame, n -> frames.trySend(frame.copyOf(n)) }) {
             fail("Couldn't open the microphone. Allow it in System Settings › Privacy & Security › Microphone.", openSettings = false)
@@ -162,11 +163,14 @@ class DictationSession(
             val segmenter = Segmenter()
             var samples = 0L
             var peak = 0f
+            var loudest = 0.0
             var count = 0
             var skipped = 0
             for (frame in frames) {
                 if (skipped < gateFrames) { skipped++; continue } // the start blip is playing: don't record it
-                peak = maxOf(peak, Pcm.level(Pcm.rms(frame)))
+                val rms = Pcm.rms(frame)
+                loudest = maxOf(loudest, rms)
+                peak = maxOf(peak, Pcm.level(rms))
                 if (++count % 2 == 0) { // one bar every 40 ms
                     val level = peak
                     peak = 0f
@@ -177,6 +181,7 @@ class DictationSession(
                 if (samples * 1000L / Pcm.SAMPLE_RATE >= maxRecordingMs) done.complete(true)
             }
             segmenter.flush()?.let { segments.send(it) }
+            micLoudest = loudest
             segments.close()
         }
 
@@ -223,7 +228,7 @@ class DictationSession(
         val raw = heard.joinToString(" ").trim()
         if (raw.isEmpty()) {
             val e = lastError
-            fail(e?.userMessage() ?: "Didn't catch that — hold the hotkey and speak.", openSettings = e?.needsSettings == true)
+            fail(e?.userMessage() ?: nothingHeardMessage(micLoudest), openSettings = e?.needsSettings == true)
             return@coroutineScope
         }
 
@@ -310,3 +315,13 @@ class DictationSession(
         const val MAX_BARS = 44
     }
 }
+
+/** RMS below this for a whole recording is digital silence: a muted or switched-off microphone, not a quiet room. */
+internal const val SILENT_MIC_RMS = 5.0
+
+/** What to say when nothing was recognized: a muted microphone needs a different fix than mumbling. */
+internal fun nothingHeardMessage(loudestRms: Double): String =
+    if (loudestRms < SILENT_MIC_RMS) {
+        if (Platform.isWindows) "Your microphone is silent. It may be muted: press the mic-mute key (often F4) or unmute it in Sound settings."
+        else "Your microphone is silent. It may be muted or switched off in your sound settings."
+    } else "Didn't catch that — hold the hotkey and speak."
