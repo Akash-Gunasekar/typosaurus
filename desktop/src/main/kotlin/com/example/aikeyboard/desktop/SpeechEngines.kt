@@ -94,7 +94,8 @@ private class LocalServer(private val name: String) {
 /** Whisper models through whisper.cpp's `whisper-server`, which keeps the model in memory between recordings. */
 class WhisperCppTranscriber(private val installer: ModelInstaller, private val http: OkHttpClient) {
     private val server = LocalServer("whisper.cpp")
-    private val threads = Runtime.getRuntime().availableProcessors().coerceIn(2, 8)
+    // 4 threads: more were slower in benchmarks (they land on efficiency cores and everyone waits for the slowest).
+    private val threads = LocalSpeech.defaultThreads()
 
     suspend fun transcribe(m: SpeechModel, wav: ByteArray, language: String?, prompt: String?): String {
         val exe = installer.exe(SpeechCatalog.whisperCpp) ?: throw notReady(m)
@@ -109,6 +110,7 @@ class WhisperCppTranscriber(private val installer: ModelInstaller, private val h
             .addFormDataPart("response_format", "json")
             .addFormDataPart("temperature", "0")
             .apply {
+                WhisperSpeed.requestFields(wav).forEach { (k, v) -> addFormDataPart(k, v) }
                 language?.takeIf { it.isNotBlank() && !m.englishOnly }?.let { addFormDataPart("language", it) }
                 prompt?.takeIf { it.isNotBlank() }?.let { addFormDataPart("prompt", it) }
             }.build()

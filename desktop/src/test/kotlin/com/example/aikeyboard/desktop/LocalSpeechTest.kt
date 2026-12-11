@@ -114,3 +114,53 @@ class NothingHeardTest {
         assertEquals("Didn't catch that — hold the hotkey and speak.", nothingHeardMessage(400.0))
     }
 }
+
+class WhisperSpeedTest {
+    private fun wavOfSeconds(seconds: Double) =
+        com.example.aikeyboard.core.dictation.Wav.encode(ShortArray((seconds * 16_000).toInt()))
+
+    @Test fun readsTheLengthFromTheWavHeader() {
+        assertEquals(2.5, WhisperSpeed.seconds(wavOfSeconds(2.5)), 0.01)
+        assertEquals(0.0, WhisperSpeed.seconds(ByteArray(10)))
+    }
+
+    @Test fun theWindowFitsTheRecordingWithAMargin() {
+        // 2.6 s: 156 frames of speech -> 206 with the margin; 12.9 s -> 824; never above 30 s, never tiny
+        assertEquals(206, WhisperSpeed.audioCtx(wavOfSeconds(2.6)))
+        assertEquals(824, WhisperSpeed.audioCtx(wavOfSeconds(12.9)))
+        assertEquals(WhisperSpeed.MAX_FRAMES, WhisperSpeed.audioCtx(wavOfSeconds(45.0)))
+        assertEquals(WhisperSpeed.MIN_FRAMES, WhisperSpeed.audioCtx(wavOfSeconds(0.3)))
+        for (s in listOf(1.0, 5.0, 10.0, 13.0, 25.0)) {
+            assertTrue(WhisperSpeed.audioCtx(wavOfSeconds(s)) >= s * WhisperSpeed.FRAMES_PER_SECOND, "window shorter than ${s}s of speech")
+        }
+    }
+
+    @Test fun theBuiltInEngineSendsTheWindowWithEachRecording() = runBlocking {
+        var sentUrl = ""
+        var sentFields: Map<String, String> = emptyMap()
+        val http = object : com.example.aikeyboard.core.provider.HttpEngine {
+            override suspend fun send(url: String, headers: Map<String, String>, body: String?) = ""
+            override fun sse(url: String, headers: Map<String, String>, body: String) = kotlinx.coroutines.flow.emptyFlow<String>()
+            override suspend fun upload(
+                url: String, headers: Map<String, String>, fields: Map<String, String>,
+                file: com.example.aikeyboard.core.provider.FilePart,
+            ): String {
+                sentUrl = url
+                sentFields = fields
+                return """{"text":" Hello there.\n"}"""
+            }
+        }
+        val speech = LocalSpeech(engineDirForTest(), port = 8178, isServing = { true })
+        val text = speech.transcriber(http).transcribe(wavOfSeconds(2.6), null, null)
+        assertEquals("Hello there.", text)
+        assertEquals("http://127.0.0.1:8178/v1/audio/transcriptions", sentUrl)
+        assertEquals("206", sentFields["audio_ctx"])
+        assertEquals("1", sentFields["beam_size"])
+        assertEquals("1", sentFields["best_of"])
+    }
+
+    private fun engineDirForTest(): File = Files.createTempDirectory("typosaurus-whisper").toFile().apply {
+        File(this, "whisper-server.exe").writeText("")
+        File(this, LocalSpeech.MODEL_FILE).writeText("")
+    }
+}
