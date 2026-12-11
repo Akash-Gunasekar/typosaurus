@@ -21,7 +21,15 @@ check() { # file expected-sha256
 
 curl -fsSL -o "$TMP/whisper.zip" "https://github.com/ggml-org/whisper.cpp/releases/download/$WHISPER_CPP_RELEASE/whisper-bin-x64.zip"
 check "$TMP/whisper.zip" "$ZIP_SHA256"
-unzip -q "$TMP/whisper.zip" -d "$TMP/unzipped"
+# Extract with whatever this machine has: GitHub's Windows images stopped shipping unzip in December 2026, and on
+# Windows "python3" may only be the Microsoft Store placeholder, so PowerShell comes before Python.
+if command -v unzip > /dev/null; then
+  unzip -q "$TMP/whisper.zip" -d "$TMP/unzipped"
+elif command -v powershell > /dev/null; then
+  powershell -NoProfile -Command "Expand-Archive -LiteralPath '$(cygpath -w "$TMP/whisper.zip")' -DestinationPath '$(cygpath -w "$TMP/unzipped")'"
+else
+  python3 -m zipfile -e "$TMP/whisper.zip" "$TMP/unzipped"
+fi
 # Only what whisper-server needs: the server, whisper.dll and the ggml CPU back ends (one is picked at run time).
 cp "$TMP/unzipped/Release/whisper-server.exe" "$TMP/unzipped/Release/whisper.dll" "$TMP"/unzipped/Release/ggml*.dll "$DEST/"
 curl -fsSL -o "$DEST/LICENSE-whisper.cpp.txt" "https://raw.githubusercontent.com/ggml-org/whisper.cpp/$WHISPER_CPP_RELEASE/LICENSE"
