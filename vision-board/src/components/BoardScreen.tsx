@@ -1,15 +1,17 @@
 import { newTile, updateTile } from '../model';
 import { COLOURS, type Board } from '../types';
 import AutoText from './AutoText';
+import PhotoSlot from './PhotoSlot';
 import TileCard from './TileCard';
 
 interface Props {
   board: Board;
   editing: boolean;
   onChange: (change: (board: Board) => Board) => void;
+  addPhoto: (blob: Blob) => Promise<string>;
 }
 
-export default function BoardScreen({ board, editing, onChange }: Props) {
+export default function BoardScreen({ board, editing, onChange, addPhoto }: Props) {
   const visible = board.tiles.filter((t) => !t.hidden);
   const hidden = board.tiles.filter((t) => t.hidden);
 
@@ -56,6 +58,16 @@ export default function BoardScreen({ board, editing, onChange }: Props) {
             tile={tile}
             editing={editing}
             onChange={(change) => onChange((b) => updateTile(b, tile.id, change))}
+            photo={
+              <PhotoSlot
+                photo={tile.photo}
+                aspect={tile.wide ? 5 / 2 : 4 / 3}
+                editing={editing}
+                label={`${tile.title} photo`}
+                addPhoto={addPhoto}
+                onChange={(change) => onChange((b) => updateTile(b, tile.id, (t) => ({ ...t, photo: change(t.photo) })))}
+              />
+            }
             onDelete={() => {
               if (window.confirm(`Delete the "${tile.title}" tile and its goals?`)) {
                 onChange((b) => ({ ...b, tiles: b.tiles.filter((t) => t.id !== tile.id) }));
