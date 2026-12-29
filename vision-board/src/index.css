@@ -1,0 +1,62 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Fredoka', ui-sans-serif, system-ui, sans-serif;
+  --color-page: #f4f1fb;
+  --color-ink: #2f2a4a;
+  --color-lavender: #ddd3fa;
+  --color-mint: #cdeedd;
+  --color-peach: #ffdcc8;
+  --color-butter: #fff0b8;
+  --color-blush: #ffd6e5;
+  --shadow-soft: 0 6px 24px -12px rgb(47 42 74 / 0.28);
+  --animate-pop: pop 0.45s ease-out;
+  --animate-petal: petal 0.7s ease-out forwards;
+}
+
+@keyframes pop {
+  40% { transform: scale(1.35) rotate(-6deg); }
+}
+
+@keyframes petal {
+  from { opacity: 1; transform: translate(0, 0) scale(0.6); }
+  to { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(1.1) rotate(90deg); }
+}
+
+body {
+  @apply bg-page text-ink font-sans;
+  margin: 0;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: default;
+}
+
+:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+@utility field {
+  @apply w-full rounded-xl bg-white/60 px-3 py-1.5 outline-offset-0 placeholder:text-ink/45;
+}
+
+@utility btn {
+  @apply rounded-full bg-white px-4 py-2 font-semibold shadow-soft transition hover:-translate-y-0.5 disabled:opacity-40 disabled:hover:translate-y-0;
+}
+
+@utility icon-btn {
+  @apply grid size-8 shrink-0 place-items-center rounded-full bg-white/60 transition hover:bg-white disabled:opacity-30;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+  .petals { display: none; }
+}
